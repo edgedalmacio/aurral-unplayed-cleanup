@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { baseUrl, DAY, gb, getJson, norm, number, plural, songKey, trackKey } from "./lib/common.js";
 import { buildPage } from "./lib/page.js";
@@ -108,6 +108,7 @@ const EMPTY = {
   keepSongs: {},
   plays: {},
   paths: {},
+  missing: {}, // songs that aren't in Plex, and since when
   collections: {},
   last: null,
 };
@@ -201,15 +202,37 @@ async function readFilePaths(api, library, plex, known) {
   return paths;
 }
 
+/** Plex has no date for these songs, so their time starts when a check first misses them. */
+function findMissing({ library, plex, paths, known, now }) {
+  const missing = {};
+  for (const track of library) {
+    const id = String(track.libraryTrackId);
+    // Without a path the song wasn't looked up yet, which doesn't mean Plex lacks it.
+    if (matchByName(plex, track) || matchByFile(plex, paths[id]) || !paths[id]?.length) continue;
+    const { title, artist } = track;
+    const before = known[id];
+    const same = before?.title === title && before.artist === artist;
+    missing[id] = { title, artist, since: same ? before.since : now };
+  }
+  return missing;
+}
+
+async function fileSize(paths) {
+  const sizes = await Promise.all(paths.map((file) => stat(file).then(({ size }) => size, () => 0)));
+  return sizes.reduce((sum, size) => sum + size, 0);
+}
+
 function findUnplayed({ library, plex, paths, plays, state, now, unplayedMs }) {
   const found = [];
   let unmatched = 0;
   for (const track of library) {
-    const matches = matchByName(plex, track) ?? matchByFile(plex, paths[track.libraryTrackId]);
-    if (!matches?.every((match) => match.addedAt)) {
-      unmatched += 1;
-      continue;
-    }
+    const missing = state.missing[track.libraryTrackId];
+    const matches =
+      matchByName(plex, track) ??
+      matchByFile(plex, paths[track.libraryTrackId]) ??
+      (missing && [{ title: track.title, artists: [], albumArtist: track.artist, addedAt: missing.since, size: 0 }]);
+    if (missing || !matches) unmatched += 1;
+    if (!matches?.every((match) => match.addedAt)) continue;
     // A play or a Keep counts under any name that Aurral or Plex uses for the song.
     const artists = [track.artist, ...matches.flatMap((match) => match.artists)];
     const titles = [track.title, ...matches.map((match) => match.title)];
@@ -235,6 +258,7 @@ function findUnplayed({ library, plex, paths, plays, state, now, unplayedMs }) {
       lastPlay: lastPlay || null,
       albumSongs: plex.albumSizes.get(albumId),
       cover: MBID.test(track.albumMbid ?? "") ? track.albumMbid : null,
+      ...(missing && { missing: true }),
     });
   }
   return { found, unmatched };
@@ -261,8 +285,10 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
 
   return changeState(dataFolder, async (state) => {
     state.paths = paths;
+    state.missing = findMissing({ library, plex, paths, known: state.missing, now });
     const plays = buildPlays(plexSongs, plexHistory, tautulli, state.plays);
     const { found, unmatched } = findUnplayed({ library, plex, paths, plays, state, now, ...options });
+    for (const song of found) if (song.missing) song.size = await fileSize(paths[song.id]);
     const leaving = {};
     for (const song of found) {
       const before = state.leaving[song.id];

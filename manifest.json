@@ -1,7 +1,7 @@
 {
   "id": "unplayed-cleanup",
   "name": "Unplayed Cleanup",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "api": 2,
   "requires": ["pages"],
   "description": "Finds songs nobody has played for a long time, lists them as Leaving Soon, and can delete them after a waiting period.",
@@ -11,7 +11,7 @@
     { "key": "plexToken", "label": "Plex token", "type": "password", "required": true, "help": "The server owner's token. Plex supplies the date each song was added and everyone's plays." },
     { "key": "tautulliUrl", "label": "Tautulli URL", "type": "text", "placeholder": "http://192.168.1.10:8181", "help": "Optional. Adds older plays that Plex no longer has." },
     { "key": "tautulliKey", "label": "Tautulli API key", "type": "password" },
-    { "key": "unplayedDays", "label": "Days without a play", "type": "number", "default": 335, "min": 30, "step": 1, "placeholder": "335", "help": "Default: 335. Counts from the last play by anyone, or from the day the song was added if nobody has played it. 335 plus 30 days in Leaving Soon makes one year." },
+    { "key": "unplayedDays", "label": "Days without a play", "type": "number", "default": 335, "min": 30, "step": 1, "placeholder": "335", "help": "Default: 335. Counts from the last play by anyone, or from the day it was added. Songs that aren't in Plex count from the first check that misses them. 335 plus 30 days in Leaving Soon makes one year." },
     { "key": "graceDays", "label": "Days in Leaving Soon", "type": "number", "default": 30, "min": 0, "step": 1, "placeholder": "30", "help": "Default: 30. Playing a song in this time takes it off the list." },
     { "key": "deleteSongs", "label": "Delete songs when their time is up", "type": "boolean", "default": false, "help": "Default: off, which only makes the list. On: deletes the files for good. Aurral has no recycle bin." },
     { "key": "maxPerRun", "label": "Most songs to delete per day", "type": "number", "default": 500, "min": 0, "step": 1, "placeholder": "500", "help": "Default: 500. 0 means no limit. Each check, including Check now, can delete this many." },

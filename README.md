@@ -15,7 +15,9 @@ You need Plex with your music in it. Tautulli is optional and adds older plays.
 
 ## Rules
 
-A song joins the list when nobody has played it for **Days without a play**, counted from its last play or from the day Plex added it. It is deleted after **Days in Leaving Soon**. The defaults, 335 and 30, add up to one year. It checks once a day and deletes up to 500 songs each time; set **Most songs to delete per day** to 0 for no limit. A check stops deleting after 8 minutes and the next one continues.
+A song joins the list when nobody has played it for **Days without a play**, counted from its last play or from the day Plex added it. It is deleted after **Days in Leaving Soon**. The defaults, 335 and 30, add up to one year.
+
+A song that isn't in Plex has no such date, so its time starts at the first check that misses it. If Plex finds the song later, that is forgotten and the Plex date counts. It checks once a day and deletes up to 500 songs each time; set **Most songs to delete per day** to 0 for no limit. A check stops deleting after 8 minutes and the next one continues.
 
 These always stay:
 
@@ -23,7 +25,6 @@ These always stay:
 - Songs in anyone's Aurral playlists or favorites (checked just before deleting)
 - Songs, not albums or artists, that the server owner rated in Plex
 - Artists, albums and songs you **Keep** on the Leaving Soon pages
-- Songs it can't match to Plex, by name or by file
 
 If Plex, Tautulli or Aurral doesn't answer in full, or has no plays at all, nothing changes.
 
@@ -39,7 +40,7 @@ To show the list in Plex too, turn on **Show the list in Plex**. The plugin then
 
 ## Good to know
 
-- Songs that Aurral and Plex name differently are matched by file path, so both need to see the music at the same path. Otherwise those songs are kept. In a large Library this can take a few checks to finish.
+- Songs that Aurral and Plex name differently are matched by file path, so both need to see the music at the same path. Otherwise those songs count as not in Plex. In a large Library, looking up every file can take a few checks, and songs not looked up yet stay.
 - **Plex playlists don't protect songs.** Plex doesn't show one person's playlists to another, so the plugin can't see them all.
 - Plays are matched by title and artist, so playing one copy of a song keeps every copy.
 - After a deletion, Aurral's monitoring won't download the song again, but anyone can still request it.

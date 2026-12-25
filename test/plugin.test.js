@@ -284,3 +284,41 @@ test("shows how long ago things happened", async () => {
     assert.equal(page.sections[0].items.find((item) => item.label === "Last check").value, expected);
   }
 });
+const absent = (id, title, artist) => { library.push({ libraryTrackId: id, title, artist, album: "Lost Album" }); files[id] = [path.join(dataFolder, `${id}.flac`)]; };
+const missedFor = async (days) => { const saved = await state(); for (const entry of Object.values(saved.missing)) entry.since = Date.now() - days * DAY; await writeFile(path.join(dataFolder, "state.json"), JSON.stringify(saved)); };
+test("songs missing from Plex leave, counted from when they were first missed", async () => {
+  absent(90, "Lost", "The Who"); absent(91, "Lost but Loved", "The Who");
+  await writeFile(files[90][0], "x".repeat(1234));
+  tautulliPlays.push({ title: "Lost but Loved", grandparent_title: "The Who", date: ago(20) });
+  await plugin.scheduled(input({ ...now, plexCollection: true }));
+  assert.deepEqual(deleted, [3]);
+  library = library.filter((track) => track.libraryTrackId !== 3);
+  await missedFor(334);
+  await plugin.scheduled(input());
+  assert.equal((await state()).last.unmatched, 2);
+  await missedFor(366);
+  await plugin.scheduled(input({ plexCollection: true }));
+  assert.deepEqual(await leaving(), ["Lost"]);
+  assert.equal(Object.values((await state()).leaving)[0].size, 1234);
+  assert.equal((await state()).last.collectionError, null);
+  assert.match(JSON.stringify(await plugin.page({ ...input(), page: "home" })), /1 song, not in Plex/);
+  await plugin.scheduled(input(now));
+  assert.deepEqual(deleted, [3, 90]);
+});
+test("forgets a missing song's time once Plex has it", async () => {
+  absent(92, "Back", "The Who");
+  await plugin.scheduled(input()); await missedFor(400);
+  songs.push({ title: "Back", grandparentTitle: "The Who", parentTitle: "Lost Album", addedAt: ago(1), Media: [] });
+  await plugin.scheduled(input(now));
+  assert.deepEqual((await state()).missing, {});
+  assert.ok(!deleted.includes(92));
+  songs.pop();
+  await plugin.scheduled(input(now));
+  assert.ok(!deleted.includes(92));
+});
+test("a song that wasn't looked up is not missing", async () => {
+  absent(93, "Unsure", "The Who"); allowed = 0;
+  await plugin.scheduled(input());
+  assert.deepEqual((await state()).missing, {});
+  assert.equal((await state()).last.unmatched, 1);
+});
