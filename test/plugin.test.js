@@ -131,7 +131,8 @@ test("the page is for admins and keys never reach an error", async () => {
   await plugin.scheduled(input());
   assert.equal(await plugin.page({ ...input(), user: { role: "user" }, page: "home" }), null);
   const page = await plugin.page({ ...input(), page: "home" });
-  assert.equal(page.sections[2].items[0].detail, "Journey");
+  assert.equal(page.sections[1].items[0].detail, "Journey");
+  assert.equal(page.sections.at(-1).title, "View");
   server.closeAllConnections();
   await assert.rejects(plugin.test({ settings: settings({ plexUrl: "http://127.0.0.1:1", tautulliUrl: "http://127.0.0.1:1", tautulliKey: "SECRET", plexToken: "SECRET" }) }), (e) => !e.message.includes("SECRET"));
 });
@@ -268,4 +269,12 @@ test("keeps songs it had no requests left to look up, and finishes at the next c
   allowed = Infinity;
   await plugin.scheduled(input());
   assert.equal((await state()).last.unmatched, 0);
+});
+test("shows times in the server's time zone", async (t) => {
+  const before = process.env.TZ;
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
+  process.env.TZ = "Asia/Singapore";
+  await writeFile(path.join(dataFolder, "state.json"), JSON.stringify({ checkedAt: Date.UTC(2026, 11, 25, 17, 4) }));
+  const page = await plugin.page({ ...input(), page: "home" });
+  assert.equal(page.sections[0].items.find((item) => item.label === "Last check").value, "2026-12-26 01:04");
 });
