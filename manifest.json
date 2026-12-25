@@ -14,7 +14,7 @@
     { "key": "unplayedDays", "label": "Days without a play", "type": "number", "default": 335, "min": 30, "step": 1, "help": "Counts from the last play by anyone, or from the day the song was added if nobody has played it. 335 plus 30 days in Leaving Soon makes one year." },
     { "key": "graceDays", "label": "Days in Leaving Soon", "type": "number", "default": 30, "min": 0, "step": 1, "help": "Playing a song in this time takes it off the list." },
     { "key": "deleteSongs", "label": "Delete songs when their time is up", "type": "boolean", "default": false, "help": "Off: only makes the list. On: deletes the files for good. Aurral has no recycle bin." },
-    { "key": "maxPerRun", "label": "Most songs to delete per day", "type": "number", "default": 500, "min": 1, "max": 2000, "step": 1 }
+    { "key": "maxPerRun", "label": "Most songs to delete per day", "type": "number", "default": 500, "min": 0, "step": 1, "help": "0 means no limit. Each check, including Check now, can delete this many." }
   ],
   "test": true,
   "pages": { "home": { "title": "Leaving Soon", "page": "home", "description": "Songs nobody has played for a long time" } },

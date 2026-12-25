@@ -15,7 +15,7 @@ You need Plex with your music in it. Tautulli is optional and adds older plays.
 
 ## Rules
 
-A song joins the list when nobody has played it for **Days without a play**, counted from its last play or from the day Plex added it. It is deleted after **Days in Leaving Soon**. The defaults, 335 and 30, add up to one year. It checks once a day.
+A song joins the list when nobody has played it for **Days without a play**, counted from its last play or from the day Plex added it. It is deleted after **Days in Leaving Soon**. The defaults, 335 and 30, add up to one year. It checks once a day and deletes up to 500 songs each time; set **Most songs to delete per day** to 0 for no limit. A check stops deleting after 8 minutes and the next one continues.
 
 These always stay:
 

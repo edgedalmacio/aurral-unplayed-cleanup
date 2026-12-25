@@ -5,6 +5,8 @@ const DAY = 86_400_000;
 const PAGE = 1000;
 const ITEMS_PER_SECTION = 50;
 const LIST_SECTIONS = 8;
+// Aurral ends a scheduled check after 10 minutes. The rest waits for the next check.
+const TIME_BUDGET = 8 * 60_000;
 
 const norm = (value) => {
   const text = String(value ?? "").normalize("NFKC").toLowerCase();
@@ -29,7 +31,7 @@ function readOptions(settings) {
   return {
     unplayedMs: number(settings.unplayedDays, "Days without a play", 335, 30) * DAY,
     graceMs: number(settings.graceDays, "Days in Leaving Soon", 30, 0) * DAY,
-    maxPerRun: Math.floor(number(settings.maxPerRun, "Most songs to delete per day", 500, 1)),
+    maxPerRun: Math.floor(number(settings.maxPerRun, "Most songs to delete per day", 500, 0)) || Infinity,
     deleteSongs: settings.deleteSongs === true,
   };
 }
@@ -224,6 +226,7 @@ function findUnplayed({ library, plexSongs, plays, keep, now, unplayedMs }) {
 async function check({ settings, dataFolder, api }, now = Date.now()) {
   if (!api) throw new Error("Turn on Admin access for this plugin");
   const options = readOptions(settings);
+  const stopAt = Date.now() + TIME_BUDGET;
   // Every source must answer in full. A missing one would make played songs look unplayed.
   const [plexSongs, plexHistory, tautulli, library] = await Promise.all([
     readPlexSongs(settings),
@@ -253,6 +256,10 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
     const due = Object.values(leaving).filter((song) => now - song.since >= options.graceMs);
     if (options.deleteSongs) {
       for (const song of due.sort((a, b) => a.since - b.since).slice(0, options.maxPerRun)) {
+        if (Date.now() >= stopAt) {
+          console.log("Out of time. The next check deletes the rest");
+          break;
+        }
         if (await isUsed(api, song.id)) {
           delete leaving[song.id];
           continue;

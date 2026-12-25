@@ -8,7 +8,7 @@ import plugin from "../index.js";
 
 const DAY = 86_400_000;
 const ago = (days) => Math.floor((Date.now() - days * DAY) / 1000);
-let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken;
+let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken, onDelete;
 
 const song = (id, title, artist, added, extra = {}) => {
   library.push({ libraryTrackId: id, id: String(id), title, artist, album: "Album" });
@@ -22,7 +22,7 @@ const now = { graceDays: 0, deleteSongs: true };
 
 beforeEach(async () => {
   dataFolder = await mkdtemp(path.join(os.tmpdir(), "cleanup-"));
-  library = []; songs = []; deleted = []; used = new Set(); broken = null;
+  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null;
   plexPlays = [{ type: "track", title: "Loved", grandparentTitle: "Halsey", viewedAt: ago(5) }];
   tautulliPlays = [{ title: "Older Play", grandparent_title: "Ado", date: ago(100) }];
   server = http.createServer(async (req, res) => {
@@ -40,7 +40,7 @@ beforeEach(async () => {
     if (url.pathname.endsWith("/queue")) { const { offset } = JSON.parse(body); return send(200, { tracks: library.slice(offset, offset + 100), hasMore: library.length > offset + 100 }); }
     const id = Number(url.pathname.split("/")[4]);
     if (url.pathname.endsWith("/usage")) return send(200, { playlists: 0, otherPlaylists: used.has(id) ? 1 : 0, favoritedByMe: false, otherFavorites: 0 });
-    if (req.method === "DELETE") { deleted.push(id); return send(200, {}); }
+    if (req.method === "DELETE") { deleted.push(id); onDelete?.(); return send(200, {}); }
     send(404, {});
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -134,4 +134,22 @@ test("by default, songs are listed after 335 days and deleted after 30 more", as
     await plugin.scheduled(input({ unplayedDays }));
     assert.deepEqual(await leaving(), ["Day 336", "Forgotten"]);
   }
+});
+test("0 removes the daily limit", async () => {
+  for (let id = 1000; id < 1600; id += 1) song(id, `Song ${id}`, "Old Band", 900);
+  await plugin.scheduled(input({ ...now, maxPerRun: 0 }));
+  assert.equal(deleted.length, 601);
+});
+test("stops before Aurral's time limit and continues at the next check", async (t) => {
+  for (let id = 20; id < 25; id += 1) song(id, `Song ${id}`, "Old Band", 900);
+  const real = Date.now;
+  let skipped = 0;
+  t.mock.method(Date, "now", () => real() + skipped);
+  onDelete = () => { skipped += 3 * 60_000; };
+  await plugin.scheduled(input({ ...now, maxPerRun: 0 }));
+  assert.equal(deleted.length, 3);
+  assert.equal((await leaving()).length, 3);
+  library = library.filter((track) => !deleted.includes(track.libraryTrackId));
+  await plugin.scheduled(input({ ...now, maxPerRun: 0 }));
+  assert.equal(deleted.length, 6);
 });
