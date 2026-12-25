@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +15,7 @@ const song = (id, title, artist, added, extra = {}) => {
   songs.push({ title, grandparentTitle: artist, parentTitle: "Album", parentRatingKey: 100 + id, addedAt: ago(added), Media: [{ Part: [{ size: 4e6 }] }], ...extra });
 };
 const settings = (extra) => ({ plexUrl: `${origin}/plex/`, plexToken: "p", tautulliUrl: `${origin}/tautulli`, tautulliKey: "t", unplayedDays: 365, graceDays: 30, deleteSongs: false, maxPerRun: 500, ...extra });
-const input = (extra) => ({ settings: settings(extra), dataFolder, api: { url: `${origin}/api`, key: "a" }, user: { role: "admin" } });
+const input = (extra) => ({ settings: settings(extra), dataFolder, libraryFolder: dataFolder, api: { url: `${origin}/api`, key: "a" }, user: { role: "admin" } });
 const state = async () => JSON.parse(await readFile(path.join(dataFolder, "state.json"), "utf8"));
 const leaving = async () => Object.values((await state()).leaving).map((s) => s.title).sort();
 const now = { graceDays: 0, deleteSongs: true };
@@ -55,7 +55,7 @@ beforeEach(async () => {
     const id = Number(url.pathname.split("/")[4]);
     if (url.pathname.endsWith("/files")) { if (lookups.length >= allowed) return send(429, {}); lookups.push(id); return files[id] ? send(200, { paths: files[id] }) : send(404, {}); }
     if (url.pathname.endsWith("/usage")) return send(200, { playlists: 0, otherPlaylists: used.has(id) ? 1 : 0, favoritedByMe: false, otherFavorites: 0 });
-    if (req.method === "DELETE") { deleted.push(id); onDelete?.(); return send(200, {}); }
+    if (req.method === "DELETE") { deleted.push(id); for (const file of files[id] ?? []) await rm(file, { force: true }); onDelete?.(); return send(200, {}); }
     send(404, {});
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -272,10 +272,11 @@ test("keeps songs it had no requests left to look up, and finishes at the next c
   allowed = 4;
   await plugin.scheduled(input(now));
   assert.equal((await state()).last.unmatched, 6);
-  assert.equal(deleted.length, 5);
+  assert.deepEqual(deleted, []); // Deleting needs requests too.
   allowed = Infinity;
-  await plugin.scheduled(input());
+  await plugin.scheduled(input(now));
   assert.equal((await state()).last.unmatched, 0);
+  assert.equal(deleted.length, 11);
 });
 test("shows how long ago things happened", async () => {
   for (const [milliseconds, expected] of [[5_000, "just now"], [60_000, "1 minute ago"], [3 * 3_600_000, "3 hours ago"], [2 * DAY, "2 days ago"], [400 * DAY, "13 months ago"], [800 * DAY, "2 years ago"]]) {
@@ -321,4 +322,32 @@ test("a song that wasn't looked up is not missing", async () => {
   await plugin.scheduled(input());
   assert.deepEqual((await state()).missing, {});
   assert.equal((await state()).last.unmatched, 1);
+});
+const put = async (file) => { const full = path.join(dataFolder, "music", file); await mkdir(path.dirname(full), { recursive: true }); await writeFile(full, "x"); return full; };
+const tree = async () => (await readdir(path.join(dataFolder, "music"), { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => path.relative(path.join(dataFolder, "music"), path.join(e.parentPath, e.name))).sort();
+const tidy = async () => plugin.scheduled({ ...input(now), libraryFolder: path.join(dataFolder, "music") });
+test("removes album and artist folders with only leftovers, and keeps the rest", async () => {
+  await put("cover.jpg"); // Files beside the artists are never touched.
+  for (const file of ["Gone/artist.nfo", "Gone/fanart.jpg", "Gone/A/album.nfo", "Gone/A/Folder.JPG", "Gone/A/01.lrc", "Mixed/artist.nfo", "Mixed/A/album.nfo", "Mixed/B/02.flac", "Notes/A/album.nfo", "Notes/A/booklet.pdf", "Part/A/album.nfo", "Part/A/02.flac"]) await put(file);
+  let id = 200;
+  for (const artist of ["Gone", "Mixed", "Notes", "Part"]) { song(id, `Song ${id}`, artist, 900); files[id] = [await put(`${artist}/A/01.flac`)]; id += 1; }
+  await tidy();
+  assert.deepEqual(await tree(), ["Mixed/B/02.flac", "Mixed/artist.nfo", "Notes/A/album.nfo", "Notes/A/booklet.pdf", "Part/A/02.flac", "Part/A/album.nfo", "cover.jpg"]);
+  assert.deepEqual((await readdir(path.join(dataFolder, "music"))).sort(), ["Mixed", "Notes", "Part", "cover.jpg"]);
+});
+test("tidies the artist when Aurral already removed the album folder", async () => {
+  await put("Solo/artist.nfo");
+  song(210, "Solo Song", "Solo", 900); files[210] = [path.join(dataFolder, "music", "Solo", "A", "01.flac")];
+  await tidy();
+  assert.deepEqual(await readdir(path.join(dataFolder, "music")), []);
+});
+test("never tidies outside the Library folder", async () => {
+  await put("keep.flac");
+  const outside = path.join(dataFolder, "outside"); await mkdir(outside); await writeFile(path.join(outside, "cover.jpg"), "x");
+  await symlink(outside, path.join(dataFolder, "music", "Linked"));
+  song(220, "Out", "Out", 900); files[220] = [path.join(outside, "01.flac")];
+  song(221, "Link", "Link", 900); files[221] = [path.join(dataFolder, "music", "Linked", "01.flac")];
+  await tidy();
+  assert.ok(deleted.includes(220) && deleted.includes(221));
+  assert.deepEqual(await readdir(outside), ["cover.jpg"]);
 });

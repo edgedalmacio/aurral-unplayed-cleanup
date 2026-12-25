@@ -42,6 +42,7 @@ To show the list in Plex too, turn on **Show the list in Plex**. The plugin then
 
 - Songs that Aurral and Plex name differently are matched by file path, so both need to see the music at the same path. Otherwise those songs count as not in Plex. In a large Library, looking up every file can take a few checks, and songs not looked up yet stay.
 - **Plex playlists don't protect songs.** Plex doesn't show one person's playlists to another, so the plugin can't see them all.
+- When an album has no songs left, its folder goes too if it holds only covers, `.nfo` and lyrics files. The same goes for the artist's folder. Any other file or folder keeps it.
 - Plays are matched by title and artist, so playing one copy of a song keeps every copy.
 - After a deletion, Aurral's monitoring won't download the song again, but anyone can still request it.
 - Everyone in Aurral can see the list and play what's on it. Only admins can keep songs or start a check. Anyone with access to the music library can see the Plex collection.

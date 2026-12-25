@@ -1,7 +1,7 @@
 {
   "id": "unplayed-cleanup",
   "name": "Unplayed Cleanup",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "api": 2,
   "requires": ["pages"],
   "description": "Finds songs nobody has played for a long time, lists them as Leaving Soon, and can delete them after a waiting period.",

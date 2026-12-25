@@ -1,6 +1,7 @@
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { baseUrl, DAY, gb, getJson, norm, number, plural, songKey, trackKey } from "./lib/common.js";
+import { removeLeftoverFolder } from "./lib/folders.js";
 import { buildPage } from "./lib/page.js";
 import { musicSections, plexPages, readPlexSongs, syncCollections } from "./lib/plex.js";
 
@@ -264,7 +265,7 @@ function findUnplayed({ library, plex, paths, plays, state, now, unplayedMs }) {
   return { found, unmatched };
 }
 
-async function check({ settings, dataFolder, api }, now = Date.now()) {
+async function check({ settings, dataFolder, libraryFolder, api }, now = Date.now()) {
   if (!api) throw new Error("Turn on Admin access for this plugin");
   const options = readOptions(settings);
   const stopAt = Date.now() + TIME_BUDGET;
@@ -300,6 +301,7 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
     let deleted = 0;
     let freed = 0;
     let failed = 0;
+    const folders = new Set();
     const due = Object.values(leaving).filter((song) => now - song.since >= options.graceMs);
     if (options.deleteSongs) {
       for (const song of due.sort((a, b) => a.since - b.since).slice(0, options.maxPerRun)) {
@@ -313,8 +315,12 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
           delete leaving[song.id];
           continue;
         }
+        const files = await aurral(api, `/library/tracks/${song.id}/files`);
+        if (files.status === 429) break;
+        const songPaths = files.ok ? ((await files.json()).paths ?? []) : [];
         const response = await aurral(api, `/library/tracks/${song.id}`, { method: "DELETE" });
         if (response.ok) {
+          for (const file of songPaths) folders.add(path.dirname(file));
           deleted += 1;
           freed += song.size;
           delete leaving[song.id];
@@ -328,6 +334,10 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
         }
       }
     }
+    for (const folder of folders)
+      await removeLeftoverFolder(folder, libraryFolder).catch((error) =>
+        console.warn(`Couldn't tidy a folder (${error.code ?? error.name})`),
+      );
     const songs = Object.values(leaving);
     let collectionError = null;
     try {
