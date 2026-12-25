@@ -17,7 +17,9 @@ You need Plex with your music in it. Tautulli is optional and adds older plays.
 
 A song joins the list when nobody has played it for **Days without a play**, counted from its last play or from the day Plex added it. It is deleted after **Days in Leaving Soon**. The defaults, 335 and 30, add up to one year.
 
-A song that isn't in Plex has no such date, so its time starts at the first check that misses it. If Plex finds the song later, that is forgotten and the Plex date counts. It checks once a day and deletes up to 500 songs each time; set **Most songs to delete per day** to 0 for no limit. A check stops deleting after 8 minutes and the next one continues.
+A song that isn't in Plex has no such date, so its time starts at the first check that misses it. If Plex finds the song later, that is forgotten and the Plex date counts.
+
+The plugin checks once a day and deletes up to 500 songs each time; set **Most songs to delete per day** to 0 for no limit. A check stops deleting after 8 minutes and the next one continues.
 
 These always stay:
 
@@ -35,6 +37,7 @@ If Plex, Tautulli or Aurral doesn't answer in full, or has no plays at all, noth
 To show the list in Plex too, turn on **Show the list in Plex**. The plugin then keeps a collection of these albums in your Plex music library, updated at each check. It is called **Leaving Soon in Music** unless you change **Plex collection name**.
 
 - An album is in the collection even when only some of its songs are leaving. Playing a song saves that song.
+- Songs that aren't in Plex show only in Aurral.
 - The plugin only changes a collection it made. If the name is taken, it says so on the page and leaves Plex alone.
 - Turning the setting off removes the collection at the next check. Turn it off and select **Check now** before you remove the plugin.
 
@@ -48,7 +51,7 @@ To show the list in Plex too, turn on **Show the list in Plex**. The plugin then
 - Everyone in Aurral can see the list and play what's on it. Only admins can keep songs or start a check. Anyone with access to the music library can see the Plex collection.
 - Aurral gets covers from coverartarchive.org, using the album's MusicBrainz ID. Some albums have none.
 
-Tested with Aurral 3.5.2's server code and simulated Plex and Tautulli servers. Aurral's plugin API is in beta and can change.
+The list and the Plex collection have run on a real Library of about 12,600 songs. Deleting has been tested in Aurral 3.5.2's server with sample songs, so check the first batch it deletes. Aurral's plugin API is in beta and can change.
 
 ## Development
 
