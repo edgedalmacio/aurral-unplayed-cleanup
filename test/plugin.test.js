@@ -217,7 +217,7 @@ test("pages through many albums, opens one, and reads a list saved by 0.1", asyn
   for (let id = 1000; id < 1450; id += 1) song(id, `Song ${id}`, `Band ${id}`, 900);
   await plugin.scheduled(input());
   const cards = (page) => page.sections.filter((s) => s.type === "cards").flatMap((s) => s.items);
-  const pages = await Promise.all(["home", "size/2", "size/3", "soon", "never", "kept"].map((page) => plugin.page({ ...input(), page })));
+  const pages = await Promise.all(["home", "soon/2", "soon/3", "size", "never", "kept"].map((page) => plugin.page({ ...input(), page })));
   assert.equal(new Set(pages.slice(0, 3).flatMap(cards).map((item) => item.id)).size, 451);
   assert.equal(await plugin.page({ ...input(), page: "size/4" }), null);
   assert.equal(await plugin.page({ ...input(), page: "constructor" }), null);
@@ -226,4 +226,13 @@ test("pages through many albums, opens one, and reads a list saved by 0.1", asyn
   const old = { checkedAt: 1, keep: {}, plays: {}, last: null, leaving: { 3: { id: "3", title: "Forgotten", artist: "Journey", album: "Album", size: 4e6, since: Date.now() } } };
   await writeFile(path.join(dataFolder, "state.json"), JSON.stringify(old));
   assert.equal(cards(await plugin.page({ ...input(), page: "home" })).length, 1);
+});
+test("sorts by what leaves first, then by size", async () => {
+  const noon = Math.floor(Date.now() / DAY) * DAY + DAY / 2;
+  const entry = (id, album, size, since) => [id, { id, title: album, artist: "Band", album, albumArtist: "Band", size, since }];
+  const leaving = Object.fromEntries([entry("1", "New big", 9e8, noon), entry("2", "Old small", 1e6, noon - 5 * DAY), entry("3", "Old big", 5e8, noon - 5 * DAY + 60_000), entry("4", "New small", 1e6, noon - 60_000)]);
+  await writeFile(path.join(dataFolder, "state.json"), JSON.stringify({ leaving }));
+  const titles = async (page) => (await plugin.page({ ...input(), page })).sections.find((s) => s.type === "cards").items.map((item) => item.title);
+  assert.deepEqual(await titles("home"), ["Old big", "Old small", "New big", "New small"]);
+  assert.deepEqual((await titles("size")).slice(0, 2), ["New big", "Old big"]);
 });

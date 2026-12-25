@@ -29,7 +29,7 @@ If Plex, Tautulli or Aurral doesn't answer in full, or has no plays at all, noth
 
 ## The list
 
-**Library > Leaving Soon** shows album covers, sorted by size or by what leaves first. Open an album to see its songs, play them, and keep a song, the album or the artist.
+**Library > Leaving Soon** shows album covers, with what leaves first at the top, then the largest. You can also sort by size alone. Open an album to see its songs, play them, and keep a song, the album or the artist.
 
 To show the list in Plex too, turn on **Show the list in Plex**. The plugin then keeps a collection of these albums in your Plex music library, updated at each check. It is called **Leaving Soon in Music** unless you change **Plex collection name**.
 
