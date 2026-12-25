@@ -153,3 +153,10 @@ test("stops before Aurral's time limit and continues at the next check", async (
   await plugin.scheduled(input({ ...now, maxPerRun: 0 }));
   assert.equal(deleted.length, 6);
 });
+test("the settings page shows every number's default", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url)));
+  for (const setting of manifest.settings.filter((s) => s.type === "number")) {
+    assert.equal(setting.placeholder, String(setting.default), setting.key);
+    assert.ok(setting.help.startsWith(`Default: ${setting.default}.`), setting.key);
+  }
+});
