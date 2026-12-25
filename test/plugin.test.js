@@ -8,7 +8,7 @@ import plugin from "../index.js";
 
 const DAY = 86_400_000;
 const ago = (days) => Math.floor((Date.now() - days * DAY) / 1000);
-let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken, onDelete, collections, plexWrites;
+let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken, onDelete, collections, plexWrites, files, lookups, allowed;
 
 const song = (id, title, artist, added, extra = {}) => {
   library.push({ libraryTrackId: id, id: String(id), title, artist, album: "Album" });
@@ -22,7 +22,7 @@ const now = { graceDays: 0, deleteSongs: true };
 
 beforeEach(async () => {
   dataFolder = await mkdtemp(path.join(os.tmpdir(), "cleanup-"));
-  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null; plexWrites = [];
+  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null; plexWrites = []; files = {}; lookups = []; allowed = Infinity;
   collections = [{ ratingKey: 1, title: "Mine by hand", items: ["5"] }];
   plexPlays = [{ type: "track", title: "Loved", grandparentTitle: "Halsey", viewedAt: ago(5) }];
   tautulliPlays = [{ title: "Older Play", grandparent_title: "Ado", date: ago(100) }];
@@ -53,6 +53,7 @@ beforeEach(async () => {
     if (url.pathname.startsWith("/tautulli")) return send(200, { response: { result: "success", data: { recordsFiltered: tautulliPlays.length, data: tautulliPlays.slice(Number(url.searchParams.get("start"))) } } });
     if (url.pathname.endsWith("/queue")) { const { offset } = JSON.parse(body); return send(200, { tracks: library.slice(offset, offset + 100), hasMore: library.length > offset + 100 }); }
     const id = Number(url.pathname.split("/")[4]);
+    if (url.pathname.endsWith("/files")) { if (lookups.length >= allowed) return send(429, {}); lookups.push(id); return files[id] ? send(200, { paths: files[id] }) : send(404, {}); }
     if (url.pathname.endsWith("/usage")) return send(200, { playlists: 0, otherPlaylists: used.has(id) ? 1 : 0, favoritedByMe: false, otherFavorites: 0 });
     if (req.method === "DELETE") { deleted.push(id); onDelete?.(); return send(200, {}); }
     send(404, {});
@@ -235,4 +236,36 @@ test("sorts by what leaves first, then by size", async () => {
   const titles = async (page) => (await plugin.page({ ...input(), page })).sections.find((s) => s.type === "cards").items.map((item) => item.title);
   assert.deepEqual(await titles("home"), ["Old big", "Old small", "New big", "New small"]);
   assert.deepEqual((await titles("size")).slice(0, 2), ["New big", "Old big"]);
+});
+const renamed = (id, aurral, plex, added = 900) => {
+  const file = `/music/${id}.flac`;
+  library.push({ libraryTrackId: id, album: "Album (Deluxe)", ...aurral });
+  songs.push({ parentTitle: "Album", parentRatingKey: 100 + id, addedAt: ago(added), Media: [{ Part: [{ size: 4e6, file }] }], ...plex });
+  files[id] = [file];
+};
+test("matches songs that Plex names differently by their file, and remembers it", async () => {
+  renamed(70, { title: "Many Shades", artist: "Adele, The Raconteurs" }, { title: "Many Shades", grandparentTitle: "Adele" });
+  renamed(71, { title: "Yeah!", artist: "USHER" }, { title: "Yeah! (feat. Lil Jon)", grandparentTitle: "Usher" });
+  renamed(72, { title: "Fresh", artist: "A, B" }, { title: "Fresh", grandparentTitle: "A" }, 5);
+  renamed(73, { title: "Starred", artist: "A, B" }, { title: "Starred", grandparentTitle: "A", userRating: 9 });
+  plexPlays.push({ type: "track", title: "Yeah! (feat. Lil Jon)", grandparentTitle: "Usher", viewedAt: ago(3) });
+  await plugin.scheduled(input());
+  assert.deepEqual(await leaving(), ["Forgotten", "Many Shades"]);
+  assert.equal((await state()).last.unmatched, 0);
+  assert.equal(lookups.length, 4);
+  await plugin.scheduled(input());
+  assert.equal(lookups.length, 4);
+  await plugin.actions.keep({ dataFolder, payload: { artist: "Adele" } });
+  await plugin.scheduled(input());
+  assert.deepEqual(await leaving(), ["Forgotten"]);
+});
+test("keeps songs it had no requests left to look up, and finishes at the next check", async () => {
+  for (let id = 80; id < 90; id += 1) renamed(id, { title: `Old ${id}`, artist: "A, B" }, { title: `Old ${id}`, grandparentTitle: "A" });
+  allowed = 4;
+  await plugin.scheduled(input(now));
+  assert.equal((await state()).last.unmatched, 6);
+  assert.equal(deleted.length, 5);
+  allowed = Infinity;
+  await plugin.scheduled(input());
+  assert.equal((await state()).last.unmatched, 0);
 });

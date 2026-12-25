@@ -7,6 +7,8 @@ import { musicSections, plexPages, readPlexSongs, syncCollections } from "./lib/
 const PAGE = 1000;
 // Aurral ends a scheduled check after 10 minutes. The rest waits for the next check.
 const TIME_BUDGET = 8 * 60_000;
+// Aurral allows 5,000 plugin requests in 15 minutes. This leaves room for the rest of a check.
+const MAX_LOOKUPS = 3000;
 
 function readOptions(settings) {
   if (!settings.plexUrl || !settings.plexToken) throw new Error("Enter the Plex URL and token");
@@ -88,9 +90,10 @@ async function readLibrary(api) {
   }
 }
 
-/** True when the song is in anyone's Aurral playlist or favorites. */
+/** True when the song is in anyone's Aurral playlist or favorites, null when Aurral is out of requests. */
 async function isUsed(api, id) {
   const response = await aurral(api, `/library/tracks/${id}/usage`);
+  if (response.status === 429) return null;
   if (!response.ok) throw new Error(`Aurral answered ${response.status} for a song's playlists`);
   return Object.values(await response.json()).some((count) => Number(count) > 0);
 }
@@ -104,6 +107,7 @@ const EMPTY = {
   keepAlbums: {},
   keepSongs: {},
   plays: {},
+  paths: {},
   collections: {},
   last: null,
 };
@@ -137,47 +141,88 @@ function changeState(folder, change) {
 
 const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const isKept = (state, track, match, artists) =>
+const isKept = (state, track, albumArtist, artists) =>
   artists.some((artist) => state.keep[norm(artist)] || state.keepSongs[songKey(track.title, artist)]) ||
-  Boolean(state.keepAlbums[songKey(track.album, match.albumArtist)]);
+  Boolean(state.keepAlbums[songKey(track.album, albumArtist)]);
 
-function findUnplayed({ library, plexSongs, plays, state, now, unplayedMs }) {
-  const plex = new Map();
+function indexPlex(plexSongs) {
+  const names = new Map();
+  const files = new Map();
   const albumSizes = new Map();
   for (const song of plexSongs) {
+    const parts = (song.Media ?? []).flatMap((media) => media.Part ?? []);
+    const artists = [...new Set([song.grandparentTitle, song.originalTitle].filter(Boolean))];
     const albumId = String(song.parentRatingKey ?? "");
+    const entry = {
+      title: song.title,
+      artists,
+      albumArtist: artists[0],
+      albumId,
+      section: song.section,
+      addedAt: (song.addedAt ?? 0) * 1000,
+      size: parts.reduce((sum, part) => sum + (part.size ?? 0), 0),
+      rated: song.userRating > 0,
+    };
     albumSizes.set(albumId, (albumSizes.get(albumId) ?? 0) + 1);
-    const size = (song.Media ?? []).flatMap((media) => media.Part ?? []).reduce((sum, part) => sum + (part.size ?? 0), 0);
-    for (const artist of new Set([song.grandparentTitle, song.originalTitle].filter(Boolean))) {
+    for (const artist of artists) {
       const key = trackKey(song.title, artist, song.parentTitle);
-      const known = plex.get(key);
-      // Two songs with one name: use the newest date, so neither leaves early.
-      plex.set(key, {
-        addedAt: Math.max(known?.addedAt ?? 0, (song.addedAt ?? 0) * 1000),
-        size: Math.max(known?.size ?? 0, size),
-        rated: known?.rated || song.userRating > 0,
-        artists: new Set([...(known?.artists ?? []), song.grandparentTitle, song.originalTitle].filter(Boolean)),
-        albumArtist: song.grandparentTitle ?? song.originalTitle,
-        albumId,
-        section: song.section,
-      });
+      names.set(key, [...(names.get(key) ?? []), entry]);
     }
+    for (const { file } of parts) if (file) files.set(file, entry);
   }
+  return { names, files, albumSizes };
+}
+
+const matchByName = (plex, track) => plex.names.get(trackKey(track.title, track.artist, track.album));
+const matchByFile = (plex, paths) => {
+  const found = (paths ?? []).map((file) => plex.files.get(file)).filter(Boolean);
+  return found.length ? found : undefined;
+};
+
+/** Aurral and Plex can name a song differently, so the rest are matched by their file. */
+async function readFilePaths(api, library, plex, known) {
+  const paths = {};
+  const lookups = [];
+  for (const track of library) {
+    if (matchByName(plex, track)) continue;
+    const id = String(track.libraryTrackId);
+    if (matchByFile(plex, known[id])) paths[id] = known[id];
+    else if (lookups.length < MAX_LOOKUPS) lookups.push(id);
+  }
+  const worker = async () => {
+    for (let id = lookups.pop(); id; id = lookups.pop()) {
+      const response = await aurral(api, `/library/tracks/${id}/files`);
+      if (response.status === 429) lookups.length = 0; // The next check looks up the rest.
+      else if (response.ok) paths[id] = (await response.json()).paths ?? [];
+      else if (response.status !== 404) throw new Error(`Aurral answered ${response.status} for a song's file`);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return paths;
+}
+
+function findUnplayed({ library, plex, paths, plays, state, now, unplayedMs }) {
   const found = [];
   let unmatched = 0;
   for (const track of library) {
-    const match = plex.get(trackKey(track.title, track.artist, track.album));
-    if (!match?.addedAt) {
+    const matches = matchByName(plex, track) ?? matchByFile(plex, paths[track.libraryTrackId]);
+    if (!matches?.every((match) => match.addedAt)) {
       unmatched += 1;
       continue;
     }
-    // Plex can file a song under its album artist, so a play or a Keep on either name counts.
-    const artists = [track.artist, ...match.artists];
-    if (match.rated || isKept(state, track, match, artists)) continue;
-    const lastPlay = Math.max(0, ...artists.map((artist) => plays.get(songKey(track.title, artist)) ?? 0));
-    if (now - Math.max(lastPlay, match.addedAt) < unplayedMs) continue;
+    // A play or a Keep counts under any name that Aurral or Plex uses for the song.
+    const artists = [track.artist, ...matches.flatMap((match) => match.artists)];
+    const titles = [track.title, ...matches.map((match) => match.title)];
+    const [{ albumArtist, albumId, section }] = matches;
+    if (matches.some((match) => match.rated) || isKept(state, track, albumArtist, artists)) continue;
+    const lastPlay = Math.max(
+      0,
+      ...titles.flatMap((title) => artists.map((artist) => plays.get(songKey(title, artist)) ?? 0)),
+    );
+    // Two songs with one name: use the newest date, so neither leaves early.
+    const addedAt = Math.max(...matches.map((match) => match.addedAt));
+    if (now - Math.max(lastPlay, addedAt) < unplayedMs) continue;
     const { title, artist, album } = track;
-    const { size, albumArtist, albumId, section } = match;
     found.push({
       id: String(track.libraryTrackId),
       title,
@@ -186,9 +231,9 @@ function findUnplayed({ library, plexSongs, plays, state, now, unplayedMs }) {
       albumArtist,
       albumId,
       section,
-      size,
+      size: Math.max(...matches.map((match) => match.size)),
       lastPlay: lastPlay || null,
-      albumSongs: albumSizes.get(albumId),
+      albumSongs: plex.albumSizes.get(albumId),
       cover: MBID.test(track.albumMbid ?? "") ? track.albumMbid : null,
     });
   }
@@ -211,9 +256,13 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
   if (settings.tautulliUrl && !tautulli.length)
     throw new Error("Tautulli has no music plays, so nothing was changed");
 
+  const plex = indexPlex(plexSongs);
+  const paths = await readFilePaths(api, library, plex, (await readState(dataFolder)).paths);
+
   return changeState(dataFolder, async (state) => {
+    state.paths = paths;
     const plays = buildPlays(plexSongs, plexHistory, tautulli, state.plays);
-    const { found, unmatched } = findUnplayed({ library, plexSongs, plays, state, now, ...options });
+    const { found, unmatched } = findUnplayed({ library, plex, paths, plays, state, now, ...options });
     const leaving = {};
     for (const song of found) {
       const before = state.leaving[song.id];
@@ -232,7 +281,9 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
           console.log("Out of time. The next check deletes the rest");
           break;
         }
-        if (await isUsed(api, song.id)) {
+        const used = await isUsed(api, song.id);
+        if (used === null) break;
+        if (used) {
           delete leaving[song.id];
           continue;
         }
@@ -241,6 +292,8 @@ async function check({ settings, dataFolder, api }, now = Date.now()) {
           deleted += 1;
           freed += song.size;
           delete leaving[song.id];
+        } else if (response.status === 429) {
+          break; // The next check deletes the rest.
         } else if (response.status === 404) {
           delete leaving[song.id];
         } else if ((failed += 1) >= 5) {
