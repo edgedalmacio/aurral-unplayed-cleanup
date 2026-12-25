@@ -127,9 +127,16 @@ test("respects the daily limit", async () => {
   assert.equal(deleted.length, 4);
   assert.equal((await leaving()).length, 7);
 });
-test("the page is for admins and keys never reach an error", async () => {
+test("everyone sees the list, only admins see problems, and keys never reach an error", async () => {
   await plugin.scheduled(input());
-  assert.equal(await plugin.page({ ...input(), user: { role: "user" }, page: "home" }), null);
+  const { last, ...saved } = await state();
+  await writeFile(path.join(dataFolder, "state.json"), JSON.stringify({ ...saved, last: { ...last, collectionError: "Name is taken" } }));
+  const text = async (role) => JSON.stringify(await plugin.page({ ...input(), user: { role }, page: "home" }));
+  assert.match(await text("user"), /Journey/);
+  assert.doesNotMatch(await text("user"), /Name is taken/);
+  assert.match(await text("admin"), /Name is taken/);
+  const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url)));
+  assert.ok(manifest.actions.every((action) => action.admin));
   const page = await plugin.page({ ...input(), page: "home" });
   assert.equal(page.sections[1].items[0].detail, "Journey");
   assert.equal(page.sections.at(-1).title, "View");
@@ -270,11 +277,10 @@ test("keeps songs it had no requests left to look up, and finishes at the next c
   await plugin.scheduled(input());
   assert.equal((await state()).last.unmatched, 0);
 });
-test("shows times in the server's time zone", async (t) => {
-  const before = process.env.TZ;
-  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
-  process.env.TZ = "Asia/Singapore";
-  await writeFile(path.join(dataFolder, "state.json"), JSON.stringify({ checkedAt: Date.UTC(2026, 11, 25, 17, 4) }));
-  const page = await plugin.page({ ...input(), page: "home" });
-  assert.equal(page.sections[0].items.find((item) => item.label === "Last check").value, "2026-12-26 01:04");
+test("shows how long ago things happened", async () => {
+  for (const [milliseconds, expected] of [[5_000, "just now"], [60_000, "1 minute ago"], [3 * 3_600_000, "3 hours ago"], [2 * DAY, "2 days ago"], [400 * DAY, "13 months ago"], [800 * DAY, "2 years ago"]]) {
+    await writeFile(path.join(dataFolder, "state.json"), JSON.stringify({ checkedAt: Date.now() - milliseconds }));
+    const page = await plugin.page({ ...input(), page: "home" });
+    assert.equal(page.sections[0].items.find((item) => item.label === "Last check").value, expected);
+  }
 });

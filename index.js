@@ -361,8 +361,7 @@ export default {
   },
   scheduled: (input) => check(input),
   async page({ settings, dataFolder, user, page }) {
-    if (user?.role !== "admin") return null;
-    return buildPage(page, await readState(dataFolder), settings);
+    return buildPage(page, await readState(dataFolder), settings, { isAdmin: user?.role === "admin" });
   },
   actions: {
     check: async (input) => ({ ...(await check(input)), refresh: "page" }),

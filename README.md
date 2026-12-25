@@ -43,7 +43,7 @@ To show the list in Plex too, turn on **Show the list in Plex**. The plugin then
 - **Plex playlists don't protect songs.** Plex doesn't show one person's playlists to another, so the plugin can't see them all.
 - Plays are matched by title and artist, so playing one copy of a song keeps every copy.
 - After a deletion, Aurral's monitoring won't download the song again, but anyone can still request it.
-- Only admins can see the pages in Aurral. Anyone with access to the music library can see the Plex collection.
+- Everyone in Aurral can see the list and play what's on it. Only admins can keep songs or start a check. Anyone with access to the music library can see the Plex collection.
 - Aurral gets covers from coverartarchive.org, using the album's MusicBrainz ID. Some albums have none.
 
 Tested with Aurral 3.5.2's server code and simulated Plex and Tautulli servers. Aurral's plugin API is in beta and can change.
