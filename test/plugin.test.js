@@ -125,3 +125,13 @@ test("needs Plex details, and both or neither Tautulli details", async () => {
   await assert.rejects(plugin.test({ settings: settings({ tautulliKey: "" }) }), /both/);
   assert.match((await plugin.test({ settings: settings() })).message, /1 music library, 1 play\. Tautulli: 1 play/);
 });
+test("by default, songs are listed after 335 days and deleted after 30 more", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url)));
+  const defaults = Object.fromEntries(manifest.settings.map((s) => [s.key, s.default]));
+  assert.equal(defaults.unplayedDays + defaults.graceDays, 365);
+  song(40, "Day 334", "Old Band", 334); song(41, "Day 336", "Old Band", 336);
+  for (const unplayedDays of [defaults.unplayedDays, undefined]) {
+    await plugin.scheduled(input({ unplayedDays }));
+    assert.deepEqual(await leaving(), ["Day 336", "Forgotten"]);
+  }
+});

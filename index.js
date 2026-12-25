@@ -27,7 +27,7 @@ function readOptions(settings) {
   if (Boolean(settings.tautulliUrl) !== Boolean(settings.tautulliKey))
     throw new Error("Enter both the Tautulli URL and API key, or neither");
   return {
-    unplayedMs: number(settings.unplayedDays, "Days without a play", 365, 30) * DAY,
+    unplayedMs: number(settings.unplayedDays, "Days without a play", 335, 30) * DAY,
     graceMs: number(settings.graceDays, "Days in Leaving Soon", 30, 0) * DAY,
     maxPerRun: Math.floor(number(settings.maxPerRun, "Most songs to delete per day", 500, 1)),
     deleteSongs: settings.deleteSongs === true,
