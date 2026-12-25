@@ -22,17 +22,28 @@ These always stay:
 - Songs played by anyone in Plex, Tautulli or Aurral within the limit
 - Songs in anyone's Aurral playlists or favorites (checked just before deleting)
 - Songs, not albums or artists, that the server owner rated in Plex
-- Artists you **Keep** on the Leaving Soon page
+- Artists, albums and songs you **Keep** on the Leaving Soon pages
 - Songs it can't match to Plex by title, artist and album
 
 If Plex, Tautulli or Aurral doesn't answer in full, or has no plays at all, nothing changes.
+
+## The list
+
+**Library > Leaving Soon** shows album covers, sorted by size or by what leaves first. Open an album to see its songs, play them, and keep a song, the album or the artist.
+
+To show the list in Plex too, turn on **Show the list in Plex**. The plugin then keeps a collection of these albums in your Plex music library, updated at each check. It is called **Leaving Soon in Music** unless you change **Plex collection name**.
+
+- An album is in the collection even when only some of its songs are leaving. Playing a song saves that song.
+- The plugin only changes a collection it made. If the name is taken, it says so on the page and leaves Plex alone.
+- Turning the setting off removes the collection at the next check. Turn it off and select **Check now** before you remove the plugin.
 
 ## Good to know
 
 - **Plex playlists don't protect songs.** Plex doesn't show one person's playlists to another, so the plugin can't see them all.
 - Plays are matched by title and artist, so playing one copy of a song keeps every copy.
 - After a deletion, Aurral's monitoring won't download the song again, but anyone can still request it.
-- Only admins can see the page.
+- Only admins can see the pages in Aurral. Anyone with access to the music library can see the Plex collection.
+- Aurral gets covers from coverartarchive.org, using the album's MusicBrainz ID. Some albums have none.
 
 Tested with Aurral 3.5.2's server code and simulated Plex and Tautulli servers. Aurral's plugin API is in beta and can change.
 

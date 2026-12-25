@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -8,11 +8,11 @@ import plugin from "../index.js";
 
 const DAY = 86_400_000;
 const ago = (days) => Math.floor((Date.now() - days * DAY) / 1000);
-let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken, onDelete;
+let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken, onDelete, collections, plexWrites;
 
 const song = (id, title, artist, added, extra = {}) => {
   library.push({ libraryTrackId: id, id: String(id), title, artist, album: "Album" });
-  songs.push({ title, grandparentTitle: artist, parentTitle: "Album", addedAt: ago(added), Media: [{ Part: [{ size: 4e6 }] }], ...extra });
+  songs.push({ title, grandparentTitle: artist, parentTitle: "Album", parentRatingKey: 100 + id, addedAt: ago(added), Media: [{ Part: [{ size: 4e6 }] }], ...extra });
 };
 const settings = (extra) => ({ plexUrl: `${origin}/plex/`, plexToken: "p", tautulliUrl: `${origin}/tautulli`, tautulliKey: "t", unplayedDays: 365, graceDays: 30, deleteSongs: false, maxPerRun: 500, ...extra });
 const input = (extra) => ({ settings: settings(extra), dataFolder, api: { url: `${origin}/api`, key: "a" }, user: { role: "admin" } });
@@ -22,7 +22,8 @@ const now = { graceDays: 0, deleteSongs: true };
 
 beforeEach(async () => {
   dataFolder = await mkdtemp(path.join(os.tmpdir(), "cleanup-"));
-  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null;
+  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null; plexWrites = [];
+  collections = [{ ratingKey: 1, title: "Mine by hand", items: ["5"] }];
   plexPlays = [{ type: "track", title: "Loved", grandparentTitle: "Halsey", viewedAt: ago(5) }];
   tautulliPlays = [{ title: "Older Play", grandparent_title: "Ado", date: ago(100) }];
   server = http.createServer(async (req, res) => {
@@ -31,6 +32,19 @@ beforeEach(async () => {
     const send = (code, value) => res.writeHead(code).end(JSON.stringify(value));
     if (broken && url.pathname.startsWith(broken)) return send(500, {});
     if (url.pathname.startsWith("/plex")) {
+      const [, id, items, item] = url.pathname.match(/\/library\/collections(?:\/(\d+))?(?:\/(items|children))?(?:\/(\d+))?$/) ?? [];
+      const target = collections.find((entry) => String(entry.ratingKey) === id);
+      if (req.method !== "GET") {
+        plexWrites.push(`${req.method} ${id ?? ""}`.trim());
+        if (req.method === "POST") { const made = { ratingKey: 900 + collections.length, title: url.searchParams.get("title"), items: [] }; collections.push(made); return send(200, { MediaContainer: { Metadata: [made] } }); }
+        if (req.method === "PUT") target.items.push(...url.searchParams.get("uri").split("/metadata/")[1].split(","));
+        else if (items) target.items = target.items.filter((entry) => entry !== item);
+        else collections = collections.filter((entry) => entry !== target);
+        return res.writeHead(200).end();
+      }
+      if (url.pathname.endsWith("/identity")) return send(200, { MediaContainer: { machineIdentifier: "m" } });
+      if (items === "children") { const from = Number(url.searchParams.get("X-Plex-Container-Start")); return send(200, { MediaContainer: { totalSize: target.items.length, Metadata: target.items.slice(from).map((ratingKey) => ({ ratingKey })) } }); }
+      if (url.pathname.endsWith("/10/collections")) { const from = Number(url.searchParams.get("X-Plex-Container-Start")); return send(200, { MediaContainer: { totalSize: collections.length, Metadata: collections.slice(from).map(({ ratingKey, title }) => ({ ratingKey, title })) } }); }
       const start = Number(url.searchParams.get("X-Plex-Container-Start"));
       const all = url.pathname.endsWith("/sections") ? [{ type: "movie", key: 1 }, { type: "artist", key: 10 }] : url.pathname.includes("history") ? plexPlays : songs;
       const rows = all.slice(start, start + 2); // small pages, to test paging
@@ -116,7 +130,7 @@ test("the page is for admins and keys never reach an error", async () => {
   await plugin.scheduled(input());
   assert.equal(await plugin.page({ ...input(), user: { role: "user" }, page: "home" }), null);
   const page = await plugin.page({ ...input(), page: "home" });
-  assert.equal(page.sections[1].items[0].title, "Journey");
+  assert.equal(page.sections[2].items[0].detail, "Journey");
   server.closeAllConnections();
   await assert.rejects(plugin.test({ settings: settings({ plexUrl: "http://127.0.0.1:1", tautulliUrl: "http://127.0.0.1:1", tautulliKey: "SECRET", plexToken: "SECRET" }) }), (e) => !e.message.includes("SECRET"));
 });
@@ -159,4 +173,57 @@ test("the settings page shows every number's default", async () => {
     assert.equal(setting.placeholder, String(setting.default), setting.key);
     assert.ok(setting.help.startsWith(`Default: ${setting.default}.`), setting.key);
   }
+});
+const shown = (name) => collections.find((entry) => entry.title === name)?.items.toSorted();
+test("leaves Plex alone unless the collection is turned on", async () => {
+  await plugin.scheduled(input());
+  assert.deepEqual(plexWrites, []);
+});
+test("keeps the Plex collection in step, under the chosen name", async () => {
+  const on = { plexCollection: true };
+  await plugin.scheduled(input(on));
+  assert.deepEqual(shown("Leaving Soon in Music"), ["103"]);
+  song(50, "Dusty", "Toto", 900);
+  plexPlays.push({ type: "track", title: "Forgotten", grandparentTitle: "Journey", viewedAt: ago(1) });
+  await plugin.scheduled(input(on));
+  assert.deepEqual(shown("Leaving Soon in Music"), ["150"]);
+  await plugin.scheduled(input({ ...on, collectionName: "Bye" }));
+  assert.equal(shown("Leaving Soon in Music"), undefined);
+  assert.deepEqual(shown("Bye"), ["150"]);
+  await plugin.scheduled(input());
+  assert.deepEqual(collections.map((entry) => entry.title), ["Mine by hand"]);
+  assert.deepEqual(shown("Mine by hand"), ["5"]);
+});
+test("never takes over someone else's collection, and still saves the list", async () => {
+  await plugin.scheduled(input({ plexCollection: true, collectionName: "Mine by hand" }));
+  assert.deepEqual(plexWrites, []);
+  assert.deepEqual(await leaving(), ["Forgotten"]);
+  assert.match((await state()).last.collectionError, /already has a collection/);
+});
+test("keeps one album or one song", async () => {
+  song(60, "One", "Band", 900); song(61, "Two", "Band", 900); song(62, "Solo", "Other", 900);
+  await plugin.scheduled(input());
+  await plugin.actions.keep({ dataFolder, payload: { kind: "song", artist: "Band", title: "One" } });
+  await plugin.actions.keep({ dataFolder, payload: { kind: "album", artist: "Other", album: "Album" } });
+  assert.deepEqual(await leaving(), ["Forgotten", "Two"]);
+  await plugin.scheduled(input());
+  assert.deepEqual(await leaving(), ["Forgotten", "Two"]);
+  const kept = await plugin.page({ ...input(), page: "kept" });
+  for (const section of kept.sections) for (const item of section.items) for (const action of item.actions ?? []) await plugin.actions.unkeep({ dataFolder, payload: action.payload });
+  await plugin.scheduled(input());
+  assert.deepEqual(await leaving(), ["Forgotten", "One", "Solo", "Two"]);
+});
+test("pages through many albums, opens one, and reads a list saved by 0.1", async () => {
+  for (let id = 1000; id < 1450; id += 1) song(id, `Song ${id}`, `Band ${id}`, 900);
+  await plugin.scheduled(input());
+  const cards = (page) => page.sections.filter((s) => s.type === "cards").flatMap((s) => s.items);
+  const pages = await Promise.all(["home", "size/2", "size/3", "soon", "never", "kept"].map((page) => plugin.page({ ...input(), page })));
+  assert.equal(new Set(pages.slice(0, 3).flatMap(cards).map((item) => item.id)).size, 451);
+  assert.equal(await plugin.page({ ...input(), page: "size/4" }), null);
+  assert.equal(await plugin.page({ ...input(), page: "constructor" }), null);
+  const album = await plugin.page({ ...input(), page: cards(pages[0])[0].destination.page });
+  assert.equal(album.sections[0].items[0].detail, "Never played");
+  const old = { checkedAt: 1, keep: {}, plays: {}, last: null, leaving: { 3: { id: "3", title: "Forgotten", artist: "Journey", album: "Album", size: 4e6, since: Date.now() } } };
+  await writeFile(path.join(dataFolder, "state.json"), JSON.stringify(old));
+  assert.equal(cards(await plugin.page({ ...input(), page: "home" })).length, 1);
 });

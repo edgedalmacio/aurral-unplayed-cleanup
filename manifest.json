@@ -1,11 +1,11 @@
 {
   "id": "unplayed-cleanup",
   "name": "Unplayed Cleanup",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "api": 2,
   "requires": ["pages"],
   "description": "Finds songs nobody has played for a long time, lists them as Leaving Soon, and can delete them after a waiting period.",
-  "uses": ["Your Plex music library and play history", "Your Tautulli play history", "Plays in Aurral", "Deletes songs from your Library when you turn that on"],
+  "uses": ["Your Plex music library and play history", "Your Tautulli play history", "Plays in Aurral", "Deletes songs from your Library when you turn that on", "Adds a collection to Plex when you turn that on", "Album covers from coverartarchive.org"],
   "settings": [
     { "key": "plexUrl", "label": "Plex URL", "type": "text", "required": true, "placeholder": "http://192.168.1.10:32400" },
     { "key": "plexToken", "label": "Plex token", "type": "password", "required": true, "help": "The server owner's token. Plex supplies the date each song was added and everyone's plays." },
@@ -14,7 +14,9 @@
     { "key": "unplayedDays", "label": "Days without a play", "type": "number", "default": 335, "min": 30, "step": 1, "placeholder": "335", "help": "Default: 335. Counts from the last play by anyone, or from the day the song was added if nobody has played it. 335 plus 30 days in Leaving Soon makes one year." },
     { "key": "graceDays", "label": "Days in Leaving Soon", "type": "number", "default": 30, "min": 0, "step": 1, "placeholder": "30", "help": "Default: 30. Playing a song in this time takes it off the list." },
     { "key": "deleteSongs", "label": "Delete songs when their time is up", "type": "boolean", "default": false, "help": "Default: off, which only makes the list. On: deletes the files for good. Aurral has no recycle bin." },
-    { "key": "maxPerRun", "label": "Most songs to delete per day", "type": "number", "default": 500, "min": 0, "step": 1, "placeholder": "500", "help": "Default: 500. 0 means no limit. Each check, including Check now, can delete this many." }
+    { "key": "maxPerRun", "label": "Most songs to delete per day", "type": "number", "default": 500, "min": 0, "step": 1, "placeholder": "500", "help": "Default: 500. 0 means no limit. Each check, including Check now, can delete this many." },
+    { "key": "plexCollection", "label": "Show the list in Plex", "type": "boolean", "default": false, "help": "Default: off. On: keeps a collection of these albums in your Plex music library, for everyone who can see it." },
+    { "key": "collectionName", "label": "Plex collection name", "type": "text", "default": "Leaving Soon in Music", "placeholder": "Leaving Soon in Music", "maxLength": 80, "help": "Default: Leaving Soon in Music. The plugin only changes a collection it made itself." }
   ],
   "test": true,
   "pages": { "home": { "title": "Leaving Soon", "page": "home", "description": "Songs nobody has played for a long time" } },
