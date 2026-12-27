@@ -3,6 +3,7 @@ import path from "node:path";
 import { baseUrl, DAY, gb, getJson, norm, number, plural, songKey, trackKey } from "./lib/common.js";
 import { removeLeftoverFolder } from "./lib/folders.js";
 import { buildPage } from "./lib/page.js";
+import { dropUnneededCopies, emptyRecycleFolder, openRecycleFolder, recycleCopy } from "./lib/recycle.js";
 import { musicSections, plexPages, readPlexSongs, syncCollections } from "./lib/plex.js";
 
 const PAGE = 1000;
@@ -302,8 +303,19 @@ async function check({ settings, dataFolder, libraryFolder, api }, now = Date.no
     let freed = 0;
     let failed = 0;
     const folders = new Set();
-    const due = Object.values(leaving).filter((song) => now - song.since >= options.graceMs);
+    let recycle = null;
+    let recycleError = null;
     if (options.deleteSongs) {
+      try {
+        recycle = await openRecycleFolder(settings, libraryFolder);
+      } catch (error) {
+        // Deleting for good instead would be the opposite of what was asked for.
+        recycleError = error.message;
+        console.warn(`Nothing was deleted: ${error.message}`);
+      }
+    }
+    const due = Object.values(leaving).filter((song) => now - song.since >= options.graceMs);
+    if (options.deleteSongs && !recycleError) {
       for (const song of due.sort((a, b) => a.since - b.since).slice(0, options.maxPerRun)) {
         if (Date.now() >= stopAt) {
           console.log("Out of time. The next check deletes the rest");
@@ -318,7 +330,25 @@ async function check({ settings, dataFolder, libraryFolder, api }, now = Date.no
         const files = await aurral(api, `/library/tracks/${song.id}/files`);
         if (files.status === 429) break;
         const songPaths = files.ok ? ((await files.json()).paths ?? []) : [];
-        const response = await aurral(api, `/library/tracks/${song.id}`, { method: "DELETE" });
+        const copies = [];
+        let response;
+        try {
+          if (recycle) {
+            if (!files.ok && files.status !== 404) throw new Error(`Aurral answered ${files.status} for a song's files`);
+            for (const file of songPaths) {
+              const copy = await recycleCopy(recycle, file, now);
+              if (copy) copies.push(copy);
+            }
+          }
+          response = await aurral(api, `/library/tracks/${song.id}`, { method: "DELETE" });
+        } catch (error) {
+          if (!recycle) throw error;
+          recycleError = `Couldn't move a song to the recycle folder (${error.code ?? error.message})`;
+          console.warn(recycleError);
+          break;
+        } finally {
+          await dropUnneededCopies(copies);
+        }
         if (response.ok) {
           for (const file of songPaths) folders.add(path.dirname(file));
           deleted += 1;
@@ -338,6 +368,10 @@ async function check({ settings, dataFolder, libraryFolder, api }, now = Date.no
       await removeLeftoverFolder(folder, libraryFolder).catch((error) =>
         console.warn(`Couldn't tidy a folder (${error.code ?? error.name})`),
       );
+    if (recycle)
+      await emptyRecycleFolder(recycle, now).catch((error) =>
+        console.warn(`Couldn't empty the recycle folder (${error.code ?? error.name})`),
+      );
     const songs = Object.values(leaving);
     let collectionError = null;
     try {
@@ -356,8 +390,8 @@ async function check({ settings, dataFolder, libraryFolder, api }, now = Date.no
       console.warn(`Couldn't update the Plex collection: ${error.message}`);
     }
     state.checkedAt = now;
-    state.last = { deleted, freed, failed, unmatched, collectionError };
-    const message = `${plural(songs.length, "song")} leaving soon (${gb(songs.reduce((sum, song) => sum + song.size, 0))}), ${deleted} deleted`;
+    state.last = { deleted, freed, failed, unmatched, collectionError, recycled: Boolean(recycle), recycleError };
+    const message = `${plural(songs.length, "song")} leaving soon (${gb(songs.reduce((sum, song) => sum + song.size, 0))}), ${deleted} ${recycle ? "moved to the recycle folder" : "deleted"}`;
     console.log(message);
     return { message };
   });
@@ -383,8 +417,9 @@ function belongsTo(song, { kind, artist, album, title }) {
 }
 
 export default {
-  async test({ settings }) {
+  async test({ settings, libraryFolder }) {
     readOptions(settings);
+    const recycle = await openRecycleFolder(settings, libraryFolder);
     const [sections, history, tautulli] = await Promise.all([
       musicSections(settings),
       plexPages(settings, "/status/sessions/history/all", { sort: "viewedAt:desc" }),
@@ -392,7 +427,7 @@ export default {
     ]);
     const plays = history.filter((row) => row.type === "track").length;
     return {
-      message: `Connected. Plex: ${plural(sections.length, "music library").replace("librarys", "libraries")}, ${plural(plays, "play")}. Tautulli: ${settings.tautulliUrl ? plural(tautulli.length, "play") : "not used"}.`,
+      message: `Connected. Plex: ${plural(sections.length, "music library").replace("librarys", "libraries")}, ${plural(plays, "play")}. Tautulli: ${settings.tautulliUrl ? plural(tautulli.length, "play") : "not used"}.${recycle ? " The recycle folder works." : ""}`,
     };
   },
   scheduled: (input) => check(input),

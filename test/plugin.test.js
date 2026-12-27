@@ -351,3 +351,59 @@ test("never tidies outside the Library folder", async () => {
   assert.ok(deleted.includes(220) && deleted.includes(221));
   assert.deepEqual(await readdir(outside), ["cover.jpg"]);
 });
+const recycled = async (folder) => (await readdir(folder, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => path.relative(folder, path.join(e.parentPath, e.name))).sort();
+const bin = async (name = "bin") => { const folder = path.join(dataFolder, name); await mkdir(folder, { recursive: true }); return folder; };
+const oldSong = async (id, artist = "Old", name = "01.flac") => { song(id, `Song ${id}`, artist, 900); files[id] = [await put(`${artist}/A/${name}`)]; };
+const recycle = async (extra) => plugin.scheduled({ ...input({ ...now, ...extra }), libraryFolder: path.join(dataFolder, "music") });
+test("moves songs to the recycle folder and never overwrites one there", async () => {
+  await oldSong(300); await put("Old/A/album.nfo");
+  const folder = await bin();
+  await recycle({ recycleFolder: folder });
+  await oldSong(301);
+  await recycle({ recycleFolder: folder });
+  const names = await recycled(folder);
+  assert.equal(names.length, 2);
+  assert.match(names[0], /^Unplayed Cleanup\/\d{4}-\d\d-\d\d\/Old\/A\/01\.flac$/);
+  assert.match(names[1], /01_2\.flac$/);
+  assert.deepEqual(await readdir(path.join(dataFolder, "music")), []);
+  assert.equal((await state()).last.recycled, true);
+});
+test("deletes nothing when the recycle folder can't be used", async () => {
+  await oldSong(310);
+  const music = path.join(dataFolder, "music");
+  await mkdir(path.join(music, "#recycle"));
+  for (const folder of [path.join(dataFolder, "missing"), "relative", music, dataFolder, path.join(music, "#recycle")]) {
+    await recycle({ recycleFolder: folder });
+    assert.ok(!deleted.includes(310), folder);
+    assert.ok((await state()).last.recycleError, folder);
+    assert.ok((await leaving()).includes("Song 310"));
+  }
+  await mkdir(path.join(music, ".recycle"));
+  await recycle({ recycleFolder: path.join(music, ".recycle") });
+  assert.ok(deleted.includes(310));
+});
+test("a song Aurral didn't delete leaves no copy behind", async () => {
+  await oldSong(320);
+  const folder = await bin();
+  const { emptyRecycleFolder, dropUnneededCopies, openRecycleFolder, recycleCopy } = await import("../lib/recycle.js");
+  const opened = await openRecycleFolder({ recycleFolder: folder }, path.join(dataFolder, "music"));
+  const copy = await recycleCopy(opened, files[320][0], Date.now());
+  assert.equal((await recycled(folder)).length, 1);
+  await dropUnneededCopies([copy]);
+  assert.deepEqual(await recycled(folder), []);
+  assert.equal(await readFile(files[320][0], "utf8"), "x");
+  assert.equal(await recycleCopy(opened, path.join(dataFolder, "music", "gone.flac"), Date.now()), null);
+  assert.equal(await emptyRecycleFolder({ ...opened, keepDays: 0 }, Date.now()), 0);
+});
+test("empties only its own old folders", async () => {
+  const folder = await bin();
+  const dayOf = (days) => { const d = new Date(Date.now() - days * DAY); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
+  const keep = ["family.jpg", `${dayOf(90)}/mine.flac`, "Unplayed Cleanup/notes/mine.txt", `Unplayed Cleanup/${dayOf(6)}/new.flac`];
+  const old = `Unplayed Cleanup/${dayOf(9)}/old.flac`;
+  for (const file of [...keep, old]) { await mkdir(path.dirname(path.join(folder, file)), { recursive: true }); await writeFile(path.join(folder, file), "x"); }
+  await mkdir(path.join(dataFolder, "music"), { recursive: true });
+  await recycle({ recycleFolder: folder, recycleDays: 0 });
+  assert.equal((await recycled(folder)).length, 5);
+  await recycle({ recycleFolder: folder });
+  assert.deepEqual(await recycled(folder), [...keep].sort());
+});

@@ -2,7 +2,7 @@
 
 Finds songs nobody has played for a long time, lists them as **Leaving Soon**, and can delete them after a waiting period. Like [Maintainerr](https://github.com/Maintainerr/Maintainerr), for music in [Aurral](https://github.com/lklynet/aurral).
 
-**Deleted files are gone for good.** Aurral has no recycle bin. Deleting is off until you turn it on.
+**Deleted files are gone for good** unless you set a recycle folder, because Aurral has no recycle bin. Deleting is off until you turn it on.
 
 ## Install
 
@@ -29,6 +29,18 @@ These always stay:
 - Artists, albums and songs you **Keep** on the Leaving Soon pages
 
 If Plex, Tautulli or Aurral doesn't answer in full, or has no plays at all, nothing changes.
+
+## Recycle folder
+
+Set **Recycle folder** to keep deleted songs for a while, as in Radarr, Sonarr and Lidarr. Leave it empty to delete for good.
+
+- Create the folder first and enter its path as Aurral sees it. In Docker, it must be in a folder that Aurral has mounted.
+- Use a folder outside your music library. Inside the Library, its name must start with a dot, or Aurral would add the songs again. That rules out Synology's `#recycle`.
+- Songs go to `Unplayed Cleanup/<date>/<artist>/<album>` in that folder. After **Days to keep recycled songs**, 7 by default, that day's folder is deleted. The plugin never deletes anything else there.
+- If the folder is missing or full, nothing is deleted, and the Leaving Soon page says why.
+- Recycled songs still take up space until they are deleted. Covers, `.nfo` and lyrics files are not kept.
+- To restore a song, move it back to your Library folder, scan, and select **Keep song** if it returns to the list.
+- Songs you delete in Aurral yourself don't go here.
 
 ## The list
 

@@ -126,12 +126,17 @@ try {
   assert.deepEqual(filesLeft(), before, "something was deleted while deleting is off");
   console.log("ok  lists only the unplayed song, and deletes nothing while deleting is off");
 
-  await call("PUT", `/plugins/${ID}`, { settings: { deleteSongs: true } });
+  engine("exec", NAME, "mkdir", "-p", "/recycle");
+  engine("exec", NAME, "chmod", "777", "/recycle");
+  await call("PUT", `/plugins/${ID}`, { settings: { deleteSongs: true, recycleFolder: "/recycle" } });
   await check();
   await until("the unplayed song to go", () => !filesLeft().includes(fileOf(SONGS[0])));
   await new Promise((resolve) => setTimeout(resolve, 2000));
   assert.deepEqual(filesLeft(), before.filter((file) => !file.startsWith("/music/Journey/")));
   assert.throws(() => engine("exec", NAME, "test", "-d", "/music/Journey"));
+  const recycled = engine("exec", NAME, "find", "/recycle", "-type", "f", "-size", "+0").trim();
+  assert.match(recycled, /^\/recycle\/Unplayed Cleanup\/[\d-]{10}\/Journey\/Escape\/01 - Forgotten Song\.m4a$/);
+  console.log("ok  moves the deleted song to the recycle folder");
   console.log("ok  deletes the unplayed song and its folder, and keeps songs played in Plex or a phone app");
 } catch (error) {
   failed = true;
