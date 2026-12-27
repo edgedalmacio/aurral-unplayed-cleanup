@@ -136,7 +136,7 @@ try {
   assert.deepEqual(filesLeft(), before.filter((file) => !file.startsWith("/music/Journey/")));
   assert.throws(() => engine("exec", NAME, "test", "-d", "/music/Journey"));
   const recycled = engine("exec", NAME, "find", "/music/#recycle", "-name", "*.m4a", "-size", "+0").trim();
-  assert.match(recycled, /^\/music\/#recycle\/\.unplayed-cleanup\/[\d-]{10}\/Journey\/Escape\/01 - Forgotten Song\.m4a$/);
+  assert.match(recycled, /^\/music\/#recycle\/\.aurral-unplayed-cleanup\/[\d-]{10}\/Journey\/Escape\/01 - Forgotten Song\.m4a$/);
   console.log("ok  moves the deleted song to the recycle folder");
   await subsonic("startScan", { fullScan: "true" });
   await wait(1000);

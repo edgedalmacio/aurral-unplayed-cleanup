@@ -35,7 +35,7 @@ If Plex, Tautulli or Aurral doesn't answer in full, or has no plays at all, noth
 Set **Recycle folder** to keep deleted songs for a while, as in Radarr, Sonarr and Lidarr. Leave it empty to delete for good.
 
 - Create the folder first, then choose it in the settings. In Docker, it must be in a folder that Aurral has mounted.
-- You can choose the recycle bin of a NAS or Windows share (`#recycle`, `@Recycle` or `$RECYCLE.BIN`), even inside your music library. The plugin uses a hidden folder in it, `.unplayed-cleanup`, because Aurral skips those and would otherwise add the songs again. It also adds a `.plexignore` file for Plex. Emptying the bin is fine at any time.
+- You can choose the recycle bin of a NAS or Windows share (`#recycle`, `@Recycle` or `$RECYCLE.BIN`), even inside your music library. The plugin uses a hidden folder in it, `.aurral-unplayed-cleanup`, because Aurral skips those and would otherwise add the songs again. It also adds a `.plexignore` file for Plex. Emptying the bin is fine at any time.
 - Any other folder must be outside the music library, or have a name that starts with a dot.
 - Outside a recycle bin, songs go to `Unplayed Cleanup/<date>/<artist>/<album>` in that folder; in one, the hidden folder has the same layout. After **Days to keep recycled songs**, 7 by default, that day's folder is deleted. The plugin never deletes anything else there.
 - If the folder is missing or full, nothing is deleted, and the Leaving Soon page says why.

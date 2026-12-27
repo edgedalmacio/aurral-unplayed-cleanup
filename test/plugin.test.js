@@ -415,7 +415,7 @@ test("uses a hidden folder in a recycle bin, and makes it again after the bin is
     await recycle({ recycleFolder: folder });
     assert.ok(deleted.includes(id));
     const names = await recycled(folder);
-    assert.deepEqual(names.map((name) => name.replace(/\d{4}-\d\d-\d\d/, "DATE")), [".unplayed-cleanup/.plexignore", ".unplayed-cleanup/DATE/Old/A/01.flac", "mine.txt"]);
-    await rm(path.join(folder, ".unplayed-cleanup"), { recursive: true }); // As DSM does.
+    assert.deepEqual(names.map((name) => name.replace(/\d{4}-\d\d-\d\d/, "DATE")), [".aurral-unplayed-cleanup/.plexignore", ".aurral-unplayed-cleanup/DATE/Old/A/01.flac", "mine.txt"]);
+    await rm(path.join(folder, ".aurral-unplayed-cleanup"), { recursive: true }); // As DSM does.
   }
 });
