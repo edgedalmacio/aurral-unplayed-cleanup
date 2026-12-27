@@ -1,0 +1,23 @@
+# Adds this plugin's download total to the run's summary once a day.
+# Aurral downloads the zip daily to look for updates, so the daily increase
+# is roughly the number of servers that have the plugin installed.
+name: Downloads
+
+on:
+  schedule:
+    - cron: "47 1 * * *" # 09:47 in Singapore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            -q '"\([.[].assets[].download_count] | add // 0) downloads in total", (.[] | "- \(.tag_name): \([.assets[].download_count] | add // 0)")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
