@@ -363,7 +363,7 @@ test("moves songs to the recycle folder and never overwrites one there", async (
   await recycle({ recycleFolder: folder });
   const names = await recycled(folder);
   assert.equal(names.length, 2);
-  assert.match(names[0], /^Unplayed Cleanup\/\d{4}-\d\d-\d\d\/Old\/A\/01\.flac$/);
+  assert.match(names[0], /^aurral-unplayed-cleanup\/\d{4}-\d\d-\d\d\/Old\/A\/01\.flac$/);
   assert.match(names[1], /01_2\.flac$/);
   assert.deepEqual(await readdir(path.join(dataFolder, "music")), []);
   assert.equal((await state()).last.recycled, true);
@@ -398,8 +398,8 @@ test("a song Aurral didn't delete leaves no copy behind", async () => {
 test("empties only its own old folders", async () => {
   const folder = await bin();
   const dayOf = (days) => { const d = new Date(Date.now() - days * DAY); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
-  const keep = ["family.jpg", `${dayOf(90)}/mine.flac`, "Unplayed Cleanup/notes/mine.txt", `Unplayed Cleanup/${dayOf(6)}/new.flac`];
-  const old = `Unplayed Cleanup/${dayOf(9)}/old.flac`;
+  const keep = ["family.jpg", `${dayOf(90)}/mine.flac`, "aurral-unplayed-cleanup/notes/mine.txt", `aurral-unplayed-cleanup/${dayOf(6)}/new.flac`];
+  const old = `aurral-unplayed-cleanup/${dayOf(9)}/old.flac`;
   for (const file of [...keep, old]) { await mkdir(path.dirname(path.join(folder, file)), { recursive: true }); await writeFile(path.join(folder, file), "x"); }
   await mkdir(path.join(dataFolder, "music"), { recursive: true });
   await recycle({ recycleFolder: folder, recycleDays: 0 });

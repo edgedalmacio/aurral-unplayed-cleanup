@@ -42,7 +42,7 @@ Set **Recycle folder** to keep deleted songs for a while, as in Radarr, Sonarr a
 - Create the folder first, then choose it in the settings. In Docker, it must be in a folder that Aurral has mounted.
 - You can choose the recycle bin of a NAS or Windows share (`#recycle`, `@Recycle` or `$RECYCLE.BIN`), even inside your music library. The plugin uses a hidden folder in it, `.aurral-unplayed-cleanup`, because Aurral skips those and would otherwise add the songs again. It also adds a `.plexignore` file for Plex. Emptying the bin is fine at any time.
 - Any other folder must be outside the music library, or have a name that starts with a dot.
-- Outside a recycle bin, songs go to `Unplayed Cleanup/<date>/<artist>/<album>` in that folder; in one, the hidden folder has the same layout. After **Days to keep recycled songs**, 7 by default, that day's folder is deleted. The plugin never deletes anything else there.
+- Songs go to `aurral-unplayed-cleanup/<date>/<artist>/<album>` in the folder you choose. In a recycle bin, that name starts with a dot. After **Days to keep recycled songs**, 7 by default, that day's folder is deleted. The plugin never deletes anything else there.
 - If the folder is missing or full, nothing is deleted, and the Leaving Soon page says why.
 - Recycled songs still take up space until they are deleted. Covers, `.nfo` and lyrics files are not kept.
 - To restore a song, move it back to your Library folder, scan, and select **Keep song** if it returns to the list.
