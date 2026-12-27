@@ -76,7 +76,8 @@ async function until(what, check, seconds = 60) {
   throw new Error(`Timed out waiting for ${what}${last ? `: ${last.message}` : ""}`);
 }
 
-const filesLeft = () => engine("exec", NAME, "find", "/music", "-type", "f").trim().split("\n").filter(Boolean).sort();
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const filesLeft = () => engine("exec", NAME, "find", "/music", "-type", "f", "-not", "-path", "*/#recycle/*").trim().split("\n").filter(Boolean).sort();
 const findSong = async (title) =>
   (await subsonic("search3", { query: title })).searchResult3?.song?.find((song) => song.title === title);
 
@@ -126,17 +127,23 @@ try {
   assert.deepEqual(filesLeft(), before, "something was deleted while deleting is off");
   console.log("ok  lists only the unplayed song, and deletes nothing while deleting is off");
 
-  engine("exec", NAME, "mkdir", "-p", "/recycle");
-  engine("exec", NAME, "chmod", "777", "/recycle");
-  await call("PUT", `/plugins/${ID}`, { settings: { deleteSongs: true, recycleFolder: "/recycle" } });
+  engine("exec", NAME, "mkdir", "-p", "/music/#recycle");
+  engine("exec", NAME, "chmod", "777", "/music/#recycle");
+  await call("PUT", `/plugins/${ID}`, { settings: { deleteSongs: true, recycleFolder: "/music/#recycle" } });
   await check();
   await until("the unplayed song to go", () => !filesLeft().includes(fileOf(SONGS[0])));
   await new Promise((resolve) => setTimeout(resolve, 2000));
   assert.deepEqual(filesLeft(), before.filter((file) => !file.startsWith("/music/Journey/")));
   assert.throws(() => engine("exec", NAME, "test", "-d", "/music/Journey"));
-  const recycled = engine("exec", NAME, "find", "/recycle", "-type", "f", "-size", "+0").trim();
-  assert.match(recycled, /^\/recycle\/Unplayed Cleanup\/[\d-]{10}\/Journey\/Escape\/01 - Forgotten Song\.m4a$/);
+  const recycled = engine("exec", NAME, "find", "/music/#recycle", "-name", "*.m4a", "-size", "+0").trim();
+  assert.match(recycled, /^\/music\/#recycle\/\.unplayed-cleanup\/[\d-]{10}\/Journey\/Escape\/01 - Forgotten Song\.m4a$/);
   console.log("ok  moves the deleted song to the recycle folder");
+  await subsonic("startScan", { fullScan: "true" });
+  await wait(1000);
+  await until("the scan to end", async () => !(await subsonic("getScanStatus")).scanStatus.scanning);
+  assert.equal(await findSong(SONGS[0].title), undefined, "Aurral added the recycled song again");
+  assert.ok(await findSong(SONGS[1].title), "the scan lost a song that was kept");
+  console.log("ok  Aurral doesn't add the recycled song again");
   console.log("ok  deletes the unplayed song and its folder, and keeps songs played in Plex or a phone app");
 } catch (error) {
   failed = true;

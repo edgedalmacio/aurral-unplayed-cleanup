@@ -371,8 +371,8 @@ test("moves songs to the recycle folder and never overwrites one there", async (
 test("deletes nothing when the recycle folder can't be used", async () => {
   await oldSong(310);
   const music = path.join(dataFolder, "music");
-  await mkdir(path.join(music, "#recycle"));
-  for (const folder of [path.join(dataFolder, "missing"), "relative", music, dataFolder, path.join(music, "#recycle")]) {
+  await mkdir(path.join(music, "Trash"));
+  for (const folder of [path.join(dataFolder, "missing"), "relative", music, dataFolder, path.join(music, "Trash")]) {
     await recycle({ recycleFolder: folder });
     assert.ok(!deleted.includes(310), folder);
     assert.ok((await state()).last.recycleError, folder);
@@ -406,4 +406,16 @@ test("empties only its own old folders", async () => {
   assert.equal((await recycled(folder)).length, 5);
   await recycle({ recycleFolder: folder });
   assert.deepEqual(await recycled(folder), [...keep].sort());
+});
+test("uses a hidden folder in a recycle bin, and makes it again after the bin is emptied", async () => {
+  const folder = await bin("music/#recycle");
+  await writeFile(path.join(folder, "mine.txt"), "x");
+  for (const id of [330, 331]) {
+    await oldSong(id);
+    await recycle({ recycleFolder: folder });
+    assert.ok(deleted.includes(id));
+    const names = await recycled(folder);
+    assert.deepEqual(names.map((name) => name.replace(/\d{4}-\d\d-\d\d/, "DATE")), [".unplayed-cleanup/.plexignore", ".unplayed-cleanup/DATE/Old/A/01.flac", "mine.txt"]);
+    await rm(path.join(folder, ".unplayed-cleanup"), { recursive: true }); // As DSM does.
+  }
 });

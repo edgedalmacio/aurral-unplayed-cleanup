@@ -1,7 +1,7 @@
 {
   "id": "unplayed-cleanup",
   "name": "Unplayed Cleanup",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "api": 2,
   "requires": ["pages"],
   "description": "Finds songs nobody has played for a long time, lists them as Leaving Soon, and can delete them after a waiting period.",
@@ -15,7 +15,7 @@
     { "key": "graceDays", "label": "Days in Leaving Soon", "type": "number", "default": 30, "min": 0, "step": 1, "placeholder": "30", "help": "Default: 30. Playing a song in this time takes it off the list." },
     { "key": "deleteSongs", "label": "Delete songs when their time is up", "type": "boolean", "default": false, "help": "Default: off, which only makes the list. On: deletes the files, for good unless you set a recycle folder." },
     { "key": "maxPerRun", "label": "Most songs to delete per day", "type": "number", "default": 500, "min": 0, "step": 1, "placeholder": "500", "help": "Default: 500. 0 means no limit. Each check, including Check now, can delete this many." },
-    { "key": "recycleFolder", "label": "Recycle folder", "type": "folder", "help": "Default: empty, which deletes for good. Choose an existing folder outside your music library." },
+    { "key": "recycleFolder", "label": "Recycle folder", "type": "folder", "help": "Default: empty, which deletes for good. Choose your NAS's recycle bin, such as #recycle, or an existing folder outside your music library." },
     { "key": "recycleDays", "label": "Days to keep recycled songs", "type": "number", "min": 0, "default": 7, "placeholder": "7", "help": "Default: 7. After that they are deleted for good. 0 keeps them until you delete them." },
     { "key": "plexCollection", "label": "Show the list in Plex", "type": "boolean", "default": false, "help": "Default: off. On: keeps a collection of these albums in your Plex music library, for everyone who can see it." },
     { "key": "collectionName", "label": "Plex collection name", "type": "text", "default": "Leaving Soon in Music", "placeholder": "Leaving Soon in Music", "maxLength": 80, "help": "Default: Leaving Soon in Music. The plugin only changes a collection it made itself." }
