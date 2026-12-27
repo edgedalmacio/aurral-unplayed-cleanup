@@ -1,5 +1,9 @@
 # Unplayed Cleanup for Aurral
 
+[![Aurral compatibility](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/compatibility.yml/badge.svg)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/compatibility.yml)
+[![Release](https://img.shields.io/github/v/release/edgedalmacio/aurral-unplayed-cleanup)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/edgedalmacio/aurral-unplayed-cleanup/total)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/releases)
+
 Finds songs nobody has played for a long time, lists them as **Leaving Soon**, and can delete them after a waiting period. Like [Maintainerr](https://github.com/Maintainerr/Maintainerr), for music in [Aurral](https://github.com/lklynet/aurral).
 
 **Deleted files are gone for good** unless you set a recycle folder, because Aurral has no recycle bin. Deleting is off until you turn it on.
