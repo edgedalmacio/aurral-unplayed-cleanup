@@ -1,12 +1,12 @@
 # Unplayed Cleanup for Aurral
 
-Finds songs nobody has played for a long time, lists them as **Leaving Soon**, and can delete them after a waiting period. Like Maintainerr, for music.
+Finds songs nobody has played for a long time, lists them as **Leaving Soon**, and can delete them after a waiting period. Like [Maintainerr](https://github.com/Maintainerr/Maintainerr), for music in [Aurral](https://github.com/lklynet/aurral).
 
 **Deleted files are gone for good.** Aurral has no recycle bin. Deleting is off until you turn it on.
 
 ## Install
 
-You need Plex with your music in it. Tautulli is optional and adds older plays.
+You need [Plex](https://www.plex.tv/) with your music in it. [Tautulli](https://github.com/Tautulli/Tautulli) is optional and adds older plays.
 
 1. In Aurral, open **Settings > Plugins > Install from link** and paste this repository's URL.
 2. Enter your Plex URL and the server owner's token, and your Tautulli URL and API key if you use it. Select **Test**.
@@ -49,10 +49,18 @@ To show the list in Plex too, turn on **Show the list in Plex**. The plugin then
 - Plays are matched by title and artist, so playing one copy of a song keeps every copy.
 - After a deletion, Aurral's monitoring won't download the song again, but anyone can still request it.
 - Everyone in Aurral can see the list and play what's on it. Only admins can keep songs or start a check. Anyone with access to the music library can see the Plex collection.
-- Aurral gets covers from coverartarchive.org, using the album's MusicBrainz ID. Some albums have none.
+- Aurral gets covers from the [Cover Art Archive](https://coverartarchive.org/), using the album's MusicBrainz ID. Some albums have none.
 
 The list and the Plex collection have run on a real Library of about 12,600 songs. Deleting has been tested in Aurral 3.5.2's server with sample songs, so check the first batch it deletes. Aurral's plugin API is in beta and can change.
 
 ## Development
 
-`npm test` needs Node 22 or newer and has no dependencies. MIT license.
+`npm test` needs Node 22 or newer and has no dependencies. `node compat/run.mjs` tries the plugin in a real, temporary Aurral and needs Docker. GitHub runs it every day against Aurral's latest release and its nightly build.
+
+To release, raise `version` in `manifest.json` and `package.json` and push to `main`. GitHub tests it and publishes the zip that Aurral installs.
+
+## Credits
+
+The idea comes from [Maintainerr](https://github.com/Maintainerr/Maintainerr), which does this for movies and TV. This is a separate project, not affiliated with Maintainerr, Aurral, Plex or Tautulli, and shares no code with them.
+
+MIT license.

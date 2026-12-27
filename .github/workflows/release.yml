@@ -1,0 +1,48 @@
+# Tests every push. When manifest.json has a version without a release, publishes it.
+# Aurral installs and updates from the latest release's zip.
+name: Test and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test
+      - run: node compat/run.mjs ghcr.io/lklynet/aurral:latest
+
+  release:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish a release if this version has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -r .version manifest.json)"
+          test "$version" = "$(jq -r .version package.json)"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released"
+            exit 0
+          fi
+          mkdir -p out/unplayed-cleanup
+          cp -r manifest.json index.js lib README.md LICENSE out/unplayed-cleanup/
+          (cd out && zip -qr ../unplayed-cleanup.zip unplayed-cleanup)
+          gh release create "v$version" unplayed-cleanup.zip --target "$GITHUB_SHA" --title "$version" --generate-notes
