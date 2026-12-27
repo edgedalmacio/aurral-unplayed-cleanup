@@ -55,7 +55,7 @@ The list and the Plex collection have run on a real Library of about 12,600 song
 
 ## Development
 
-`npm test` needs Node 22 or newer and has no dependencies. `node compat/run.mjs` tries the plugin in a real, temporary Aurral and needs Docker. GitHub runs it every day against Aurral's latest release and its nightly build.
+`npm test` needs Node 26, the version Aurral uses, and has no dependencies. `node compat/run.mjs` tries the plugin in a real, temporary Aurral and needs Docker. GitHub runs it every day against Aurral's latest release and its nightly build.
 
 To release, raise `version` in `manifest.json` and `package.json` and push to `main`. GitHub tests it and publishes the zip that Aurral installs.
 
