@@ -1,0 +1,16 @@
+# Checks the preview of Aurral's next release. A failure is an early warning, and may be Aurral's own bug.
+name: Aurral nightly
+
+on:
+  schedule:
+    - cron: "22 1 * * *" # 09:22 in Singapore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    uses: ./.github/workflows/compatibility.yml
+    with:
+      image: ghcr.io/lklynet/aurral:nightly

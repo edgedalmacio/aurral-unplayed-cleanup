@@ -1,6 +1,7 @@
 # Unplayed Cleanup for Aurral
 
-[![Aurral compatibility](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/compatibility.yml/badge.svg)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/compatibility.yml)
+[![Aurral latest](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/aurral-latest.yml/badge.svg)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/aurral-latest.yml)
+[![Aurral nightly](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/aurral-nightly.yml/badge.svg)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/actions/workflows/aurral-nightly.yml)
 [![Release](https://img.shields.io/github/v/release/edgedalmacio/aurral-unplayed-cleanup)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/edgedalmacio/aurral-unplayed-cleanup/total)](https://github.com/edgedalmacio/aurral-unplayed-cleanup/releases)
 

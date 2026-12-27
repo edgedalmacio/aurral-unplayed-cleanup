@@ -1,0 +1,16 @@
+# Checks the release people have now. A failure needs a fix.
+name: Aurral latest
+
+on:
+  schedule:
+    - cron: "17 1 * * *" # 09:17 in Singapore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    uses: ./.github/workflows/compatibility.yml
+    with:
+      image: ghcr.io/lklynet/aurral:latest
