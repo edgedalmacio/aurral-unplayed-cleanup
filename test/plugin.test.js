@@ -8,6 +8,7 @@ import plugin from "../index.js";
 
 const DAY = 86_400_000;
 const ago = (days) => Math.floor((Date.now() - days * DAY) / 1000);
+let noAnswer = false;
 let dataFolder, server, origin, library, songs, plexPlays, tautulliPlays, deleted, used, broken, onDelete, collections, plexWrites, files, lookups, allowed;
 
 const song = (id, title, artist, added, extra = {}) => {
@@ -22,7 +23,7 @@ const now = { graceDays: 0, deleteSongs: true };
 
 beforeEach(async () => {
   dataFolder = await mkdtemp(path.join(os.tmpdir(), "cleanup-"));
-  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null; plexWrites = []; files = {}; lookups = []; allowed = Infinity;
+  library = []; songs = []; deleted = []; used = new Set(); broken = null; onDelete = null; noAnswer = false; plexWrites = []; files = {}; lookups = []; allowed = Infinity;
   collections = [{ ratingKey: 1, title: "Mine by hand", items: ["5"] }];
   plexPlays = [{ type: "track", title: "Loved", grandparentTitle: "Halsey", viewedAt: ago(5) }];
   tautulliPlays = [{ title: "Older Play", grandparent_title: "Ado", date: ago(100) }];
@@ -55,7 +56,7 @@ beforeEach(async () => {
     const id = Number(url.pathname.split("/")[4]);
     if (url.pathname.endsWith("/files")) { if (lookups.length >= allowed) return send(429, {}); lookups.push(id); return files[id] ? send(200, { paths: files[id] }) : send(404, {}); }
     if (url.pathname.endsWith("/usage")) return send(200, { playlists: 0, otherPlaylists: used.has(id) ? 1 : 0, favoritedByMe: false, otherFavorites: 0 });
-    if (req.method === "DELETE") { deleted.push(id); for (const file of files[id] ?? []) await rm(file, { force: true }); onDelete?.(); return send(200, {}); }
+    if (req.method === "DELETE") { deleted.push(id); for (const file of files[id] ?? []) await rm(file, { force: true }); await onDelete?.(); return noAnswer ? res.destroy() : send(200, {}); }
     send(404, {});
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -418,4 +419,34 @@ test("uses a hidden folder in a recycle bin, and makes it again after the bin is
     assert.deepEqual(names.map((name) => name.replace(/\d{4}-\d\d-\d\d/, "DATE")), [".aurral-unplayed-cleanup/.plexignore", ".aurral-unplayed-cleanup/DATE/Old/A/01.flac", "mine.txt"]);
     await rm(path.join(folder, ".aurral-unplayed-cleanup"), { recursive: true }); // As DSM does.
   }
+});
+test("keeps the recycled copy when Aurral deletes a song but doesn't answer", async () => {
+  used.add(3);
+  await oldSong(340); await oldSong(341);
+  const folder = await bin();
+  noAnswer = true;
+  await recycle({ recycleFolder: folder });
+  assert.equal(deleted.length, 1, "stops after the first one");
+  assert.equal((await recycled(folder)).length, 1);
+  assert.deepEqual([(await state()).last.failed, (await state()).last.deleted], [1, 0]);
+});
+test("a Keep or a play while songs are being deleted counts at once", async () => {
+  for (const id of [20, 21, 22]) song(id, `Song ${id}`, `Band ${id}`, 900);
+  onDelete = async () => {
+    onDelete = null;
+    const [a, b] = [20, 21, 22].filter((id) => !deleted.includes(id));
+    await plugin.actions.keep({ dataFolder, payload: { artist: `Band ${a}` } });
+    await plugin.events["track.played"]({ dataFolder, track: { title: `Song ${b}`, artist: `Band ${b}` }, playedAt: Date.now() });
+    assert.match((await plugin.actions.check(input(now))).message, /already running/);
+  };
+  await plugin.scheduled(input(now));
+  assert.equal(deleted.length, 2);
+  assert.equal(Object.keys((await state()).keep).length, 1);
+  assert.deepEqual(await leaving(), []);
+});
+test("two processes can save at once", async () => {
+  const { execFile } = await import("node:child_process");
+  const code = `import p from ${JSON.stringify(new URL("../index.js", import.meta.url).href)};for(let i=0;i<15;i++)await p.actions.keep({dataFolder:process.argv[1],payload:{artist:process.argv[2]+i}})`;
+  await Promise.all(["x", "y"].map((name) => new Promise((done, fail) => execFile(process.execPath, ["--input-type=module", "-e", code, dataFolder, name], (error) => (error ? fail(error) : done())))));
+  assert.equal(Object.keys((await state()).keep).length, 30);
 });
